@@ -6,10 +6,9 @@ import android.content.Context
 import android.graphics.Rect
 import android.view.View
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.lang.ref.WeakReference
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * Settings ▸ Split screen ▸ Notifications on the other side: in a side-by-side split on the inner
@@ -42,34 +41,30 @@ internal object HeadsUpSideHook {
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
-        val heads = catching { XposedHelpers.findClass(HEADS_UP, loader) }.getOrNull()
-        val nssl = catching { XposedHelpers.findClass(NSSL, loader) }.getOrNull()
-        if (heads == null || nssl == null) return log("pop-ups on the other side: System UI differs, off")
-        var hooked = 0
-        hooked += catching {
-            XposedBridge.hookAllMethods(nssl, "onFinishInflate", after { p -> keep(p.thisObject) }).size
-        }.getOrDefault(0)
-        hooked += catching {
-            XposedBridge.hookAllMethods(heads, "setEntryPinned", after { p ->
-                pinnedChanged(Reflect.get(p.thisObject, "mHasPinnedNotification") as? Boolean ?: return@after)
-            }).size
-        }.getOrDefault(0)
-        // The shade opening (also a pop-up pulled down): the list goes home at once.
-        hooked += catching {
-            XposedBridge.hookAllMethods(nssl, "setIsExpanded", after { p ->
-                keep(p.thisObject)
-                if (p.args?.getOrNull(0) == true) reset(animated = true)
-            }).size
-        }.getOrDefault(0)
-        // The last pop-up finished sliding away.
-        nssl.declaredMethods.map { it.name }.filter { it.startsWith("setHeadsUpAnimatingAway") }.distinct().forEach { name ->
-            hooked += catching {
-                XposedBridge.hookAllMethods(nssl, name, after { p ->
-                    if (p.args?.getOrNull(0) == false && !pinned) reset(animated = false)
-                }).size
-            }.getOrDefault(0)
+        val probe = HookProbe(HookFeature.HEADS_UP_SIDE, loader)
+        val heads = probe.cls(HEADS_UP)
+        val nssl = probe.cls(NSSL)
+        if (heads == null || nssl == null) {
+            probe.finish()
+            return log("pop-ups on the other side: System UI differs, off")
         }
-        log("pop-ups on the other side: hooked $hooked method(s)")
+        probe.hookAll(nssl, "onFinishInflate", after { p -> keep(p.thisObject) })
+        probe.hookAll(heads, "setEntryPinned", after { p ->
+            pinnedChanged(Reflect.get(p.thisObject, "mHasPinnedNotification") as? Boolean ?: return@after)
+        })
+        // The shade opening (also a pop-up pulled down): the list goes home at once.
+        probe.hookAll(nssl, "setIsExpanded", after { p ->
+            keep(p.thisObject)
+            if (p.args?.getOrNull(0) == true) reset(animated = true)
+        })
+        // The last pop-up finished sliding away. Optional for the self-test: without it the list
+        // still goes home when the shade opens or the next pop-up comes (the razr hooks none here).
+        nssl.declaredMethods.map { it.name }.filter { it.startsWith("setHeadsUpAnimatingAway") }.distinct().forEach { name ->
+            probe.hookAll(nssl, name, after { p ->
+                if (p.args?.getOrNull(0) == false && !pinned) reset(animated = false)
+            }, optional = true)
+        }
+        log("pop-ups on the other side: hooked ${probe.finish().hooked} method(s)")
     }
 
     private fun after(block: (XC_MethodHook.MethodHookParam) -> Unit) = object : XC_MethodHook() {

@@ -15,6 +15,8 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:model"))
+    // Platform: which Android System UI runs on, for the self-test report (no Build.VERSION here).
+    implementation(project(":core:device"))
 
     // The Xposed API is compile-only on purpose: a project() or implementation dependency leaked
     // the stub classes into classes.dex once (see settings.gradle.kts), and at runtime the module

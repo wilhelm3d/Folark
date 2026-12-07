@@ -11,8 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.animation.PathInterpolator
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import org.arkikeskus.launcher.data.SplitEvents
 import org.arkikeskus.launcher.data.SplitThree
 import java.lang.reflect.Field
@@ -20,6 +18,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 import org.arkikeskus.launcher.xposed.DividerSnaps.activeStages
 import org.arkikeskus.launcher.xposed.DividerSnaps.querySnap
 import org.arkikeskus.launcher.xposed.DividerSnaps.snapFractions
@@ -121,8 +120,10 @@ internal object SplitThreeHook {
         // Reset the outbox so a hook reload doesn't leave stale executor threads alive.
         ToFolark.reset()
         this.loader = loader
-        val cls = catching { XposedHelpers.findClass(CONTROLLER, loader) }.getOrNull()
+        val probe = HookProbe(HookFeature.SPLIT_THREE, loader)
+        val cls = probe.cls(CONTROLLER)
         if (cls == null) {
+            probe.finish()
             log("no $CONTROLLER in SystemUI; split hook stays off")
             return
         }
@@ -131,13 +132,11 @@ internal object SplitThreeHook {
                 catching { keep(param.thisObject) }
             }
         }
-        val hooked = catching {
-            XposedBridge.hookAllMethods(cls, "onInit", capture).size +
-                XposedBridge.hookAllMethods(cls, "isSplitScreenVisible", capture).size
-        }.getOrDefault(0)
+        val hooked = probe.hookAll(cls, "onInit", capture) + probe.hookAll(cls, "isSplitScreenVisible", capture)
         log("split hook: hooked $hooked SystemUI method(s)")
-        hookThreeEven(loader)
-        guardSideStagePosition(loader)
+        hookThreeEven(probe)
+        guardSideStagePosition(probe)
+        probe.finish()
     }
 
     /**
@@ -148,10 +147,9 @@ internal object SplitThreeHook {
      * every swap (tapping the app peeking in) and some split starts. Folark's listener steps out of
      * the list while that method runs and back in after (it needs nothing from that call).
      */
-    private fun guardSideStagePosition(loader: ClassLoader) {
-        val cls = catching { XposedHelpers.findClass(STAGE_COORDINATOR, loader) }.getOrNull() ?: return
-        val hooked = catching {
-            XposedBridge.hookAllMethods(cls, "setSideStagePosition", object : XC_MethodHook() {
+    private fun guardSideStagePosition(probe: HookProbe) {
+        val cls = probe.cls(STAGE_COORDINATOR) ?: return
+        val hooked = probe.hookAll(cls, "setSideStagePosition", object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     stepOut.set(false)
                     val listener = splitListener ?: return
@@ -172,8 +170,7 @@ internal object SplitThreeHook {
                         if (listeners.none { it === listener }) listeners.add(listener)
                     }
                 }
-            }).size
-        }.getOrDefault(0)
+            })
         log("split hook: side-stage guard ${if (hooked > 0) "on" else "not found"}")
     }
 
@@ -185,10 +182,9 @@ internal object SplitThreeHook {
      * now answers 5, so the even layout Motorola already has is used, and kept on rotation (the
      * dividers are put back at state 5's stops). Anywhere else nothing changes.
      */
-    private fun hookThreeEven(loader: ClassLoader) {
-        val cls = catching { XposedHelpers.findClass(SNAP_ALGORITHM, loader) }.getOrNull() ?: return
-        val hooked = catching {
-            XposedBridge.hookAllMethods(cls, "calculateNearestSplitSnapPosition", object : XC_MethodHook() {
+    private fun hookThreeEven(probe: HookProbe) {
+        val cls = probe.cls(SNAP_ALGORITHM) ?: return
+        val hooked = probe.hookAll(cls, "calculateNearestSplitSnapPosition", object : XC_MethodHook() {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     catching {
                         val result = param.result as? Int ?: return
@@ -198,8 +194,7 @@ internal object SplitThreeHook {
                         if (atThreeEven(param.thisObject, minOf(p0, p1), maxOf(p0, p1))) param.result = STATE_THREE_EVEN
                     }
                 }
-            }).size
-        }.getOrDefault(0)
+            })
         log("split hook: three even ${if (hooked > 0) "on" else "not found"}")
     }
 

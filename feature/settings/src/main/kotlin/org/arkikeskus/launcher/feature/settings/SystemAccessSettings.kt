@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.system.Backend
 import org.arkikeskus.launcher.system.BackendState
+import org.arkikeskus.launcher.system.HookFeature
 import org.arkikeskus.launcher.system.SystemAccess
 import org.arkikeskus.launcher.system.SystemBridge
 import java.text.DateFormat
@@ -69,6 +70,11 @@ internal fun SystemAccessRow() {
                 }
                 lines += stringResource(R.string.settings_support_access_row, if (row.state == BackendState.READY) "✓" else "✗", name, state)
             }
+            // Which module features System UI's last start turned off, and what each one missed.
+            for (check in now.selfTest?.broken.orEmpty()) {
+                val missing = check.missing.joinToString().ifEmpty { stringResource(R.string.settings_support_access_nothing_hooked) }
+                lines += stringResource(R.string.settings_support_access_feature_off, stringResource(featureName(check.feature)), missing)
+            }
             lines.joinToString("\n")
         },
         style = MaterialTheme.typography.bodySmall,
@@ -113,6 +119,17 @@ private fun backendName(backend: Backend): Int = when (backend) {
 
 /** What "partly" means for [backend]. */
 private fun partlyText(backend: Backend): Int = when (backend) {
+    Backend.HOOK -> R.string.settings_support_access_partly_hook
     Backend.ACCESSIBILITY -> R.string.settings_support_access_partly_accessibility
     else -> R.string.settings_support_access_partly_dump
+}
+
+/** The name of a module [feature] as the page shows it (the same words as its own setting). */
+private fun featureName(feature: HookFeature): Int = when (feature) {
+    HookFeature.UNLOCK_SYNC -> R.string.settings_support_access_feature_unlock
+    HookFeature.SPLIT_THREE -> R.string.settings_support_access_feature_split
+    HookFeature.STATUS_BAR_PADDING -> R.string.settings_support_access_feature_status_bar
+    HookFeature.DIVIDER_STOPS -> R.string.settings_support_access_feature_divider
+    HookFeature.HEADS_UP_SIDE -> R.string.settings_support_access_feature_heads_up
+    HookFeature.SHADE_DOCK -> R.string.settings_support_access_feature_shade_dock
 }

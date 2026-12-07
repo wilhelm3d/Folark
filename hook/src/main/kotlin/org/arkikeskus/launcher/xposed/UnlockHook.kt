@@ -8,9 +8,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * The SystemUI half of Folark's Vector module: tells Folark the moment the lock screen starts its
@@ -37,20 +36,20 @@ internal object UnlockHook {
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         if (installed) return
-        val controller = catching { XposedHelpers.findClass(CONTROLLER, loader) }.getOrNull()
+        val probe = HookProbe(HookFeature.UNLOCK_SYNC, loader)
+        val controller = probe.cls(CONTROLLER)
         if (controller == null) {
+            probe.finish()
             log("no $CONTROLLER in SystemUI; unlock sync stays off")
             return
         }
-        val hooks = catching {
-            XposedBridge.hookAllMethods(controller, METHOD, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    catching { onExitStart(param) }
-                }
-            })
-        }.getOrNull()
+        probe.hookAll(controller, METHOD, object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                catching { onExitStart(param) }
+            }
+        })
         installed = true
-        log("unlock sync: hooked ${hooks?.size ?: 0} SystemUI method(s)")
+        log("unlock sync: hooked ${probe.finish().hooked} SystemUI method(s)")
     }
 
     private fun onExitStart(param: XC_MethodHook.MethodHookParam) {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 3.0 rebuild, WP3 part 1: module self-test (7 December)
+- The module checks itself each time System UI starts: every feature (unlock to home, split commands, status bar margins, divider stops, notifications on the other side, the shade buttons beside the dock) notes which System UI classes and methods it found and which it did not. A missing one still only turns that feature off, as before; now the report reaches Folark (retried for two minutes after a boot, while Folark's storage is still locked).
+- Found on the razr while writing it: System UI loads the module code a second time, about two seconds after start, in another class loader where nothing is found (Vector's log shows every feature "off" there). The self-test keeps the pass that really hooked System UI; the hooks themselves find nothing to hook in that second pass.
+- Settings ▸ Support ▸ System access shows it: the module line says "running, but System UI changed under some of its features" and lists each feature that is off and what System UI no longer has. Split screen still counts as working while only other module features are off.
+- Not yet: the free divider and the two-app bounds inside divider stops report only through Vector's log; libxposed API 102, the System UI host for the island and one binder interface come in the next WP3 steps.
+
 ### 3.0 rebuild, WP2: system layer (7 December)
 - New `:core:system`: every call past an ordinary app's rights goes through one `SystemBridge`. It tries the module in System UI, root, the DUMP grant and the accessibility service, best first, and says which one did it or why none could (done, not there, refused, no answer in time). Before, each screen picked its own way and fallback. The repo check `checkSystemCalls` fails the build, with file and line, when code calls root, `dumpsys` or the module around it.
 - The window-list reader, the split commands, the module's split requests and the open-task list moved into `:core:system` (same names); root keys and gestures (lock, Recents, quick switch, the shade, the divider drag) moved into the bridge, with root and the accessibility service as each other's fallback as before. The split commands now also fall back to root on their own when the DUMP grant is missing.

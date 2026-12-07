@@ -49,6 +49,8 @@ class RecentsHook : IXposedHookLoadPackage {
             DividerStopsHook.install(loader, ::log)
             HeadsUpSideHook.install(loader, ::log)
             ShadeDockHook.install(loader, ::log)
+            // Last: every feature above has reported what it found; Folark shows it in System access.
+            HookSelfTest.send(::log)
             return
         }
         val helper = find("com.android.quickstep.OverviewCommandHelper", loader)

@@ -15,14 +15,13 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import org.arkikeskus.launcher.data.ShadeDock
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * Settings ▸ Quick settings buttons beside the dock: while the shade is open on the inner screen,
@@ -75,46 +74,50 @@ internal object ShadeDockHook {
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
-        val bits = catching { ComposeBits(loader) }.onFailure { log("shade beside dock: Compose differs ($it), off") }.getOrNull() ?: return
+        val probe = HookProbe(HookFeature.SHADE_DOCK, loader)
+        val bits = catching { ComposeBits(loader) }.onFailure {
+            probe.miss("Compose runtime ($it)")
+            probe.finish()
+            log("shade beside dock: Compose differs ($it), off")
+        }.getOrNull() ?: return
         compose = bits
-        val footer = catching { XposedHelpers.findClass(FOOTER, loader) }.getOrNull() ?: return log("shade beside dock: no footer, off")
-        var hooked = 0
+        val footer = probe.cls(FOOTER) ?: run {
+            probe.finish()
+            return log("shade beside dock: no footer, off")
+        }
         // Only the button that takes its view model (the others are its insides or rare extras), and
         // the "N apps are active" pill, which would sit under the bar: it moves up, above it.
         for ((name, model, pill) in listOf(Triple("IconButton", BUTTON_MODEL, false), Triple("AnimatedFooterTextButton", TEXT_MODEL, true))) {
-            val m = footer.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.firstOrNull()?.name == model } ?: continue
-            val at = m.parameterTypes.indexOfFirst { it == bits.modifier }
-            if (at < 0) continue
-            hooked += catching {
-                XposedBridge.hookAllMethods(footer, name, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val args = param.args ?: return
-                        if (args.size != m.parameterCount || args.getOrNull(0)?.javaClass?.let { bits.isModel(model, it) } != true) return
-                        val modifier = args.getOrNull(at) ?: return
-                        catching { args[at] = bits.wrap(modifier, System.identityHashCode(args[0]), pill) }
-                            .onFailure { log("shade beside dock: can't move a button ($it)") }
-                    }
-                }).size
-            }.getOrDefault(0)
+            val m = footer.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.firstOrNull()?.name == model }
+            val at = m?.parameterTypes?.indexOfFirst { it == bits.modifier } ?: -1
+            if (m == null || at < 0) {
+                probe.miss("${footer.simpleName}.$name")
+                continue
+            }
+            probe.hookAll(footer, name, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    val args = param.args ?: return
+                    if (args.size != m.parameterCount || args.getOrNull(0)?.javaClass?.let { bits.isModel(model, it) } != true) return
+                    val modifier = args.getOrNull(at) ?: return
+                    catching { args[at] = bits.wrap(modifier, System.identityHashCode(args[0]), pill) }
+                        .onFailure { log("shade beside dock: can't move a button ($it)") }
+                }
+            })
         }
-        catching { XposedHelpers.findClass(CONTAINER, loader) }.getOrNull()?.let { container ->
-            hooked += catching {
-                XposedBridge.hookAllMethods(container, "onFinishInflate", after { p ->
-                    val v = p.thisObject as? View ?: return@after
-                    v.post { catching { attachBar(v) } }
-                }).size
-            }.getOrDefault(0)
+        probe.cls(CONTAINER)?.let { container ->
+            probe.hookAll(container, "onFinishInflate", after { p ->
+                val v = p.thisObject as? View ?: return@after
+                v.post { catching { attachBar(v) } }
+            })
         }
-        catching { XposedHelpers.findClass(NSSL, loader) }.getOrNull()?.let { nssl ->
-            hooked += catching {
-                XposedBridge.hookAllMethods(nssl, "setIsExpanded", after { p ->
-                    val v = p.thisObject as? View ?: return@after
-                    if (v.javaClass.name != NSSL) return@after
-                    shadeChanged(v.context, p.args?.getOrNull(0) == true)
-                }).size
-            }.getOrDefault(0)
+        probe.cls(NSSL)?.let { nssl ->
+            probe.hookAll(nssl, "setIsExpanded", after { p ->
+                val v = p.thisObject as? View ?: return@after
+                if (v.javaClass.name != NSSL) return@after
+                shadeChanged(v.context, p.args?.getOrNull(0) == true)
+            })
         }
-        log("shade beside dock: hooked $hooked method(s)")
+        log("shade beside dock: hooked ${probe.finish().hooked} method(s)")
     }
 
     private fun after(block: (XC_MethodHook.MethodHookParam) -> Unit) = object : XC_MethodHook() {

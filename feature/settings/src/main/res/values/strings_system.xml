@@ -133,6 +133,15 @@
     <string name="settings_support_access_held">there, but paused or switched off</string>
     <string name="settings_support_access_partly_dump">granted, but usage access is missing</string>
     <string name="settings_support_access_partly_accessibility">allowed, but not connected</string>
+    <string name="settings_support_access_partly_hook">running, but System UI changed under some of its features</string>
+    <string name="settings_support_access_feature_off">· %1$s is off: System UI has no %2$s</string>
+    <string name="settings_support_access_nothing_hooked">method it could hook</string>
+    <string name="settings_support_access_feature_unlock">Unlock to home in step</string>
+    <string name="settings_support_access_feature_split">Split screen commands</string>
+    <string name="settings_support_access_feature_status_bar">Status bar margins</string>
+    <string name="settings_support_access_feature_divider">Divider stops</string>
+    <string name="settings_support_access_feature_heads_up">Notifications on the other side</string>
+    <string name="settings_support_access_feature_shade_dock">Quick settings buttons beside the dock</string>
     <string name="settings_support_access_missing">not there</string>
     <string name="settings_support_access_fix">Fix system access</string>
     <string name="settings_support_access_fix_desc">With root: gives Folark every grant it can use. Without root: copies the adb command that gives them</string>

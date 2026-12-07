@@ -20,6 +20,7 @@ import org.arkikeskus.launcher.data.SplitEvents
 import org.arkikeskus.launcher.data.SplitOutcome
 import org.arkikeskus.launcher.data.SplitThree
 import org.arkikeskus.launcher.model.ScreenType
+import org.arkikeskus.launcher.system.ModuleSelfTest
 import org.arkikeskus.launcher.model.catching
 
 /**
@@ -56,6 +57,7 @@ class RecentsHookState : ContentProvider() {
             put(DividerStopsHook.METHOD) { _, _ -> dividerStops() }
             put(org.arkikeskus.launcher.data.ShadeDock.METHOD) { _, extras -> shadeDock(extras) }
             put(ModulePrefs.METHOD_BUILD) { _, extras -> onModuleBuild(extras) }
+            put(ModuleSelfTest.METHOD) { _, extras -> onSelfTest(extras) }
         }
     }
 
@@ -94,6 +96,18 @@ class RecentsHookState : ContentProvider() {
         val build = extras?.getLong(ModulePrefs.EXTRA_BUILD, 0L) ?: 0L
         context.getSharedPreferences(ModulePrefs.FILE, 0).edit().putLong(ModulePrefs.SYSTEMUI_BUILD, build).apply()
         return Bundle().apply { putBoolean(ModulePrefs.EXTRA_BUILD, true) }
+    }
+
+    /**
+     * System UI's self-test after the module installed there (HookSelfTest): stored for Settings ▸
+     * Support ▸ System access. Only System UI may send it, so no app can fake a healthy module.
+     */
+    private fun onSelfTest(extras: Bundle?): Bundle? {
+        if (callingPackage != RecentsHook.SYSTEMUI) return null
+        val context = context ?: return null
+        val report = ModuleSelfTest.fromBundle(extras) ?: return null
+        report.save(context)
+        return Bundle().apply { putBoolean(ModuleSelfTest.EXTRA_STORED, true) }
     }
 
     /** System UI only: split requests and reports (the module's [SplitThreeHook] there). */

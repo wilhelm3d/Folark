@@ -11,6 +11,7 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * In System UI (WM Shell): the split divider's stops at ⅓, ½ and ⅔ (Settings ▸ Recents & split
@@ -126,19 +127,23 @@ internal object DividerStopsHook {
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
+        // The self-test covers the stops themselves (updateTargets); the free divider and the
+        // two-app bounds below still log on their own and are added to the probe in a later step.
+        val probe = HookProbe(HookFeature.DIVIDER_STOPS, loader)
         var hooked = 0
+        // The algorithm moved packages between Android versions: either name may exist, or both.
         for (name in CLASSES) {
-            val cls = catching { XposedHelpers.findClass(name, loader) }.getOrNull() ?: continue
+            val cls = probe.cls(name, optional = true) ?: continue
             // After every rebuild of the stops (the constructor calls it too).
-            hooked += catching {
-                XposedBridge.hookAllMethods(cls, "updateTargets", object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        ask()
-                        if (on) catching { addStops(param.thisObject) }.onFailure { log("divider stops: left as they are ($it)") }
-                    }
-                }).size
-            }.getOrDefault(0)
+            hooked += probe.hookAll(cls, "updateTargets", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    ask()
+                    if (on) catching { addStops(param.thisObject) }.onFailure { log("divider stops: left as they are ($it)") }
+                }
+            }, optional = true)
         }
+        if (hooked == 0) probe.miss("DividerSnapAlgorithm.updateTargets")
+        probe.finish()
         log(if (hooked > 0) "divider stops: hooked updateTargets ($hooked)" else "divider stops: no DividerSnapAlgorithm.updateTargets here")
         hookTwoAppBounds(loader)
         hookFree(loader)

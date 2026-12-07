@@ -9,11 +9,10 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.view.View
 import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.util.Collections
 import java.util.WeakHashMap
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * Settings ▸ Motorola ▸ Status bar margins: keeps at least some room at the left and right ends of
@@ -61,24 +60,25 @@ internal object StatusBarPaddingHook {
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
-        var hooked = 0
-        val bar = catching { XposedHelpers.findClass(STATUS_BAR, loader) }.getOrNull()
+        val probe = HookProbe(HookFeature.STATUS_BAR_PADDING, loader)
+        val bar = probe.cls(STATUS_BAR)
         if (bar != null) {
             // Where Android sets the side padding; on builds without it, after insets and config changes.
             val exact = bar.declaredMethods.any { it.name == "updateSafeInsets" }
             val methods = if (exact) listOf("updateSafeInsets") else listOf("onApplyWindowInsets", "onConfigurationChanged", "onAttachedToWindow")
-            methods.forEach { name ->
-                hooked += catching { XposedBridge.hookAllMethods(bar, name, after { v -> laidOut(v, fresh = exact) }).size }.getOrDefault(0)
-            }
+            // The fallback methods may be declared higher up on some builds: only none at all is missing.
+            val barHooks = methods.sumOf { name -> probe.hookAll(bar, name, after { v -> laidOut(v, fresh = exact) }, optional = true) }
+            if (barHooks == 0) probe.miss("PhoneStatusBarView.updateSafeInsets")
         }
-        val cover = catching { XposedHelpers.findClass(MOTO_COVER_BAR, loader) }.getOrNull()
+        // Motorola's cover-screen bar: only on Motorola's System UI, so not missing elsewhere.
+        val cover = probe.cls(MOTO_COVER_BAR, optional = true)
         if (cover != null) {
             listOf("onFinishInflate", "onCliDensityOrFontScaleChanged").forEach { name ->
-                hooked += catching { XposedBridge.hookAllMethods(cover, name, after { v -> laidOut(v, fresh = name == "onFinishInflate", cover = true) }).size }.getOrDefault(0)
+                probe.hookAll(cover, name, after { v -> laidOut(v, fresh = name == "onFinishInflate", cover = true) }, optional = name != "onFinishInflate")
             }
         }
-        hooked += installShade(loader)
-        log("status bar margins: hooked $hooked method(s)")
+        installShade(probe)
+        log("status bar margins: hooked ${probe.finish().hooked} method(s)")
     }
 
     private fun after(block: (View) -> Unit) = object : XC_MethodHook() {
@@ -153,18 +153,16 @@ internal object StatusBarPaddingHook {
      * bottom room of the shade's container in `updateBottomSpacing` (insets, the taskbar); this
      * runs right after it and only ever adds room, never takes any away.
      */
-    private fun installShade(loader: ClassLoader): Int {
-        val controller = catching { XposedHelpers.findClass(SHADE_CONTROLLER, loader) }.getOrNull() ?: return 0
-        return catching {
-            XposedBridge.hookAllMethods(controller, "updateBottomSpacing", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    catching {
-                        shadeController = java.lang.ref.WeakReference(param.thisObject)
-                        shade(param.thisObject)
-                    }.onFailure { log("shade height failed: $it") }
-                }
-            }).size
-        }.getOrDefault(0)
+    private fun installShade(probe: HookProbe) {
+        val controller = probe.cls(SHADE_CONTROLLER) ?: return
+        probe.hookAll(controller, "updateBottomSpacing", object : XC_MethodHook() {
+            override fun afterHookedMethod(param: MethodHookParam) {
+                catching {
+                    shadeController = java.lang.ref.WeakReference(param.thisObject)
+                    shade(param.thisObject)
+                }.onFailure { log("shade height failed: $it") }
+            }
+        })
     }
 
     private fun shade(controller: Any) {

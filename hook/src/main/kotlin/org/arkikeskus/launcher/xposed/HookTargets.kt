@@ -1,0 +1,120 @@
+package org.arkikeskus.launcher.xposed
+
+import android.content.Context
+import android.net.Uri
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
+import de.robv.android.xposed.XposedHelpers
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import org.arkikeskus.launcher.device.Platform
+import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookCheck
+import org.arkikeskus.launcher.system.HookFeature
+import org.arkikeskus.launcher.system.ModuleSelfTest
+
+/**
+ * One feature's look-ups in System UI while it installs. Each hook asks through a probe instead
+ * of calling `findClass` / `hookAllMethods` itself, so every class or method a feature needs and
+ * doesn't find is written down. A missing target only turns that feature off (the hook already
+ * skips it); the probe makes it visible in [HookSelfTest] instead of only in Vector's log.
+ *
+ * Used once per System UI start on its main thread; nothing here runs per frame.
+ */
+internal class HookProbe(val feature: HookFeature, private val loader: ClassLoader) {
+    private val missing = mutableListOf<String>()
+    private var hooked = 0
+
+    /**
+     * The first of [names] that exists in System UI. More than one name covers a class that moved
+     * between Android versions (the newer name first). When none exists the first name is noted
+     * as missing, unless [optional] (a class only some builds have, such as Motorola's cover bar).
+     */
+    fun cls(vararg names: String, optional: Boolean = false): Class<*>? {
+        for (name in names) {
+            catching { XposedHelpers.findClass(name, loader) }.getOrNull()?.let { return it }
+        }
+        if (!optional) missing += names.first()
+        return null
+    }
+
+    /**
+     * Hooks every method [method] of [cls] and counts them. Nothing found (no class, or a class
+     * without that method) is noted as missing, unless [optional].
+     */
+    fun hookAll(cls: Class<*>?, method: String, callback: XC_MethodHook, optional: Boolean = false): Int {
+        if (cls == null) return 0
+        val count = catching { XposedBridge.hookAllMethods(cls, method, callback).size }.getOrDefault(0)
+        if (count == 0 && !optional) missing += "${cls.simpleName}.$method"
+        hooked += count
+        return count
+    }
+
+    /** Counts [count] methods a feature hooked its own way (constructors, a found [java.lang.reflect.Method]). */
+    fun counted(count: Int) {
+        hooked += count
+    }
+
+    /** Notes a target a feature looked for its own way and did not find. */
+    fun miss(what: String) {
+        missing += what
+    }
+
+    /** Hands the result to [HookSelfTest]; the probe isn't used after this. */
+    fun finish(): HookCheck = HookCheck(feature, hooked, missing.toList()).also(HookSelfTest::record)
+}
+
+/**
+ * The module's self-test in System UI: every feature's [HookCheck], gathered as the hooks install
+ * and sent to Folark once ([send]), where Settings ▸ Support ▸ System access shows it. Right after
+ * a boot Folark can't be reached yet (its storage is still locked), so the report is retried a few
+ * times, like the module's build report. Runs on [ToFolark]'s outbox, never on System UI's threads.
+ */
+internal object HookSelfTest {
+    /** Wait between tries while Folark can't be reached. */
+    private const val RETRY_MS = 5_000L
+
+    /** Tries before giving up (about two minutes). */
+    private const val MAX_TRIES = 24
+
+    private val checks = ConcurrentHashMap<HookFeature, HookCheck>()
+
+    /**
+     * Keeps [check]. System UI's code is loaded a second time in the same process now and then
+     * (another class loader, about two seconds later, seen on the razr: every look-up fails
+     * there). That pass must not hide the real one, so a check that hooked nothing never replaces
+     * one that hooked something.
+     */
+    fun record(check: HookCheck) {
+        checks.merge(check.feature, check) { old, new -> if (old.hooked > 0 && new.hooked == 0) old else new }
+    }
+
+    /** What is kept for [feature] now; the unit tests read the merge rule through it. */
+    internal fun recorded(feature: HookFeature): HookCheck? = checks[feature]
+
+    /**
+     * Sends what was recorded so far to Folark. Called after the install calls in System UI; the
+     * features that report later (none today) would need another send.
+     */
+    fun send(log: (String) -> Unit) {
+        val report = ModuleSelfTest(Platform.sdk, System.currentTimeMillis(), HookFeature.entries.mapNotNull { checks[it] })
+        report.broken.forEach { log("self-test: ${it.feature.key} is off, missing ${it.missing.joinToString()}") }
+        sendTry(report, 0)
+    }
+
+    private fun sendTry(report: ModuleSelfTest, tries: Int) {
+        ToFolark.outbox.schedule({
+            val stored = catching {
+                val context = appContext() ?: return@catching false
+                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), ModuleSelfTest.METHOD, null, report.toBundle())
+                    ?.getBoolean(ModuleSelfTest.EXTRA_STORED) == true
+            }.getOrDefault(false)
+            if (!stored && tries < MAX_TRIES) sendTry(report, tries + 1)
+        }, if (tries == 0) 0L else RETRY_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** System UI's application, once it exists (it doesn't yet while the hooks install). */
+    private fun appContext(): Context? = catching {
+        Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
+    }.getOrNull()
+}
