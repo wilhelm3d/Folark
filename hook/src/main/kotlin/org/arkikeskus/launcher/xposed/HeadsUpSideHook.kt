@@ -48,7 +48,9 @@ internal object HeadsUpSideHook {
             probe.finish()
             return log("pop-ups on the other side: System UI differs, off")
         }
-        probe.hookAll(nssl, "onFinishInflate", after { p -> keep(p.thisObject) })
+        // Optional: the razr's list doesn't override it, so nothing is hooked there. setIsExpanded
+        // below finds the list too, from the first time the shade moves after a System UI start.
+        probe.hookAll(nssl, "onFinishInflate", after { p -> keep(p.thisObject) }, optional = true)
         probe.hookAll(heads, "setEntryPinned", after { p ->
             pinnedChanged(Reflect.get(p.thisObject, "mHasPinnedNotification") as? Boolean ?: return@after)
         })
