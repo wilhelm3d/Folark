@@ -14,7 +14,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import de.robv.android.xposed.XC_MethodHook
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -37,11 +36,6 @@ import org.arkikeskus.launcher.system.HookFeature
  * puts them.
  */
 internal object ShadeDockHook {
-    private const val FOOTER = "com.android.systemui.qs.footer.ui.compose.FooterActionsKt"
-    private const val BUTTON_MODEL = "com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel"
-    private const val TEXT_MODEL = "com.android.systemui.qs.footer.ui.viewmodel.FooterTextButtonViewModel"
-    private const val CONTAINER = "com.android.systemui.shade.NotificationsQuickSettingsContainer"
-    private const val NSSL = "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout"
 
     private const val GAP_DP = 16
     private const val SIDE_DP = 12
@@ -81,47 +75,49 @@ internal object ShadeDockHook {
             log("shade beside dock: Compose differs ($it), off")
         }.getOrNull() ?: return
         compose = bits
-        val footer = probe.cls(FOOTER) ?: run {
+        val footer = probe.cls(SystemUiClass.QS_FOOTER_ACTIONS) ?: run {
             probe.finish()
             return log("shade beside dock: no footer, off")
         }
         // Only the button that takes its view model (the others are its insides or rare extras), and
         // the "N apps are active" pill, which would sit under the bar: it moves up, above it.
-        for ((name, model, pill) in listOf(Triple("IconButton", BUTTON_MODEL, false), Triple("AnimatedFooterTextButton", TEXT_MODEL, true))) {
-            val m = footer.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.firstOrNull()?.name == model }
+        for ((name, model, pill) in listOf(Triple("IconButton", SystemUiClass.QS_FOOTER_BUTTON_MODEL, false), Triple("AnimatedFooterTextButton", SystemUiClass.QS_FOOTER_TEXT_MODEL, true))) {
+            val m = footer.declaredMethods.firstOrNull { it.name == name && model.matches(it.parameterTypes.firstOrNull()?.name) }
             val at = m?.parameterTypes?.indexOfFirst { it == bits.modifier } ?: -1
             if (m == null || at < 0) {
                 probe.miss("${footer.simpleName}.$name")
                 continue
             }
-            probe.hookAll(footer, name, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    val args = param.args ?: return
-                    if (args.size != m.parameterCount || args.getOrNull(0)?.javaClass?.let { bits.isModel(model, it) } != true) return
+            // Read once here: parameterTypes copies its array on every call, and the hook runs on recompositions.
+            val modelName = m.parameterTypes[0].name
+            probe.hookAll(footer, name, object : HookCallback() {
+                override fun before(param: HookCall) {
+                    val args = param.args
+                    if (args.size != m.parameterCount || args.getOrNull(0)?.javaClass?.let { bits.isModel(modelName, it) } != true) return
                     val modifier = args.getOrNull(at) ?: return
                     catching { args[at] = bits.wrap(modifier, System.identityHashCode(args[0]), pill) }
                         .onFailure { log("shade beside dock: can't move a button ($it)") }
                 }
             })
         }
-        probe.cls(CONTAINER)?.let { container ->
+        probe.cls(SystemUiClass.SHADE_CONTAINER)?.let { container ->
             probe.hookAll(container, "onFinishInflate", after { p ->
                 val v = p.thisObject as? View ?: return@after
                 v.post { catching { attachBar(v) } }
             })
         }
-        probe.cls(NSSL)?.let { nssl ->
+        probe.cls(SystemUiClass.NOTIFICATION_STACK)?.let { nssl ->
             probe.hookAll(nssl, "setIsExpanded", after { p ->
                 val v = p.thisObject as? View ?: return@after
-                if (v.javaClass.name != NSSL) return@after
-                shadeChanged(v.context, p.args?.getOrNull(0) == true)
+                if (!SystemUiClass.NOTIFICATION_STACK.matches(v.javaClass.name)) return@after
+                shadeChanged(v.context, p.args.getOrNull(0) == true)
             })
         }
         log("shade beside dock: hooked ${probe.finish().hooked} method(s)")
     }
 
-    private fun after(block: (XC_MethodHook.MethodHookParam) -> Unit) = object : XC_MethodHook() {
-        override fun afterHookedMethod(param: MethodHookParam) {
+    private fun after(block: (HookCall) -> Unit) = object : HookCallback() {
+        override fun after(param: HookCall) {
             catching { block(param) }.onFailure { log("shade beside dock failed: $it") }
         }
     }

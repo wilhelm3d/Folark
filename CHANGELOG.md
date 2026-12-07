@@ -2,11 +2,18 @@
 
 ## Unreleased
 
+### 3.0 rebuild, WP3 part 2: one class table, own hook layer (7 December)
+- Every System UI and WM Shell class the module hooks is now listed once, in `SystemUiClass` (`:hook`), newest name first. When Android 18 or a Motorola update moves a class, its new name goes in front and the Android 17 name stays as the fallback; the six hooks no longer carry their own class names.
+- System UI's second, empty load of the module (see part 1) is now skipped outright: the module only hooks a class loader that has System UI's own Application class, so the split hook no longer restarts its message queue two seconds after start.
+- The self-test now also covers divider stops' free divider and two-app sizes, not only the stops themselves.
+- The self-test no longer reports "Notifications on the other side" as off on the razr: its list doesn't override `onFinishInflate`, which the feature doesn't need there.
+- The hooks no longer use the legacy Xposed API directly: they hook through Folark's own small layer (`HookCall`, `HookCallback`, `Hooks`), which runs on the legacy API today. The move to libxposed API 102 (module updates without a System UI restart) then only needs a second back-end, not a rewrite of every hook. The legacy side reuses a few call wrappers per thread, so it adds no allocation per call (the divider drag hooks run on every frame).
+
 ### 3.0 rebuild, WP3 part 1: module self-test (7 December)
 - The module checks itself each time System UI starts: every feature (unlock to home, split commands, status bar margins, divider stops, notifications on the other side, the shade buttons beside the dock) notes which System UI classes and methods it found and which it did not. A missing one still only turns that feature off, as before; now the report reaches Folark (retried for two minutes after a boot, while Folark's storage is still locked).
 - Found on the razr while writing it: System UI loads the module code a second time, about two seconds after start, in another class loader where nothing is found (Vector's log shows every feature "off" there). The self-test keeps the pass that really hooked System UI; the hooks themselves find nothing to hook in that second pass.
 - Settings ▸ Support ▸ System access shows it: the module line says "running, but System UI changed under some of its features" and lists each feature that is off and what System UI no longer has. Split screen still counts as working while only other module features are off.
-- Not yet: the free divider and the two-app bounds inside divider stops report only through Vector's log; libxposed API 102, the System UI host for the island and one binder interface come in the next WP3 steps.
+- Not yet: libxposed API 102, the System UI host for the island and one binder interface come in the next WP3 steps.
 
 ### 3.0 rebuild, WP2: system layer (7 December)
 - New `:core:system`: every call past an ordinary app's rights goes through one `SystemBridge`. It tries the module in System UI, root, the DUMP grant and the accessibility service, best first, and says which one did it or why none could (done, not there, refused, no answer in time). Before, each screen picked its own way and fallback. The repo check `checkSystemCalls` fails the build, with file and line, when code calls root, `dumpsys` or the module around it.

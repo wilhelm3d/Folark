@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.view.View
-import de.robv.android.xposed.XC_MethodHook
 import java.util.Collections
 import java.util.WeakHashMap
 import org.arkikeskus.launcher.model.catching
@@ -26,9 +25,6 @@ import org.arkikeskus.launcher.system.HookFeature
  * whenever Folark says they changed.
  */
 internal object StatusBarPaddingHook {
-    private const val STATUS_BAR = "com.android.systemui.statusbar.phone.PhoneStatusBarView"
-    /** Motorola's own status bar for an outer display, on phones that have one. */
-    private const val MOTO_COVER_BAR = "com.motorola.systemui.cli.statusbar.CliStatusbarLinearLayout"
 
     /** Folark's answer, asked with this method on its provider. */
     const val METHOD = "statusbar_padding"
@@ -37,7 +33,6 @@ internal object StatusBarPaddingHook {
     const val EXTRA_COVER = "cover"
     const val EXTRA_SHADE = "shade"
     const val EXTRA_BESIDE_DOCK = "beside_dock"
-    private const val SHADE_CONTROLLER = "com.android.systemui.shade.NotificationsQSContainerController"
     val CHANGED_URI: Uri = Uri.parse("content://${RecentsHook.STATE_AUTHORITY}/statusbar")
 
     private const val INNER_MIN_DP = 600
@@ -61,7 +56,7 @@ internal object StatusBarPaddingHook {
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
         val probe = HookProbe(HookFeature.STATUS_BAR_PADDING, loader)
-        val bar = probe.cls(STATUS_BAR)
+        val bar = probe.cls(SystemUiClass.PHONE_STATUS_BAR_VIEW)
         if (bar != null) {
             // Where Android sets the side padding; on builds without it, after insets and config changes.
             val exact = bar.declaredMethods.any { it.name == "updateSafeInsets" }
@@ -71,7 +66,7 @@ internal object StatusBarPaddingHook {
             if (barHooks == 0) probe.miss("PhoneStatusBarView.updateSafeInsets")
         }
         // Motorola's cover-screen bar: only on Motorola's System UI, so not missing elsewhere.
-        val cover = probe.cls(MOTO_COVER_BAR, optional = true)
+        val cover = probe.cls(SystemUiClass.MOTO_COVER_STATUS_BAR, optional = true)
         if (cover != null) {
             listOf("onFinishInflate", "onCliDensityOrFontScaleChanged").forEach { name ->
                 probe.hookAll(cover, name, after { v -> laidOut(v, fresh = name == "onFinishInflate", cover = true) }, optional = name != "onFinishInflate")
@@ -81,8 +76,8 @@ internal object StatusBarPaddingHook {
         log("status bar margins: hooked ${probe.finish().hooked} method(s)")
     }
 
-    private fun after(block: (View) -> Unit) = object : XC_MethodHook() {
-        override fun afterHookedMethod(param: MethodHookParam) {
+    private fun after(block: (View) -> Unit) = object : HookCallback() {
+        override fun after(param: HookCall) {
             val v = param.thisObject as? View ?: return
             catching { block(v) }.onFailure { log("status bar margins failed: $it") }
         }
@@ -154,9 +149,9 @@ internal object StatusBarPaddingHook {
      * runs right after it and only ever adds room, never takes any away.
      */
     private fun installShade(probe: HookProbe) {
-        val controller = probe.cls(SHADE_CONTROLLER) ?: return
-        probe.hookAll(controller, "updateBottomSpacing", object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
+        val controller = probe.cls(SystemUiClass.SHADE_CONTAINER_CONTROLLER) ?: return
+        probe.hookAll(controller, "updateBottomSpacing", object : HookCallback() {
+            override fun after(param: HookCall) {
                 catching {
                     shadeController = java.lang.ref.WeakReference(param.thisObject)
                     shade(param.thisObject)

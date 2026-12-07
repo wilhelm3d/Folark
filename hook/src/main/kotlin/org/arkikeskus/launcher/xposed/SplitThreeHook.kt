@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.animation.PathInterpolator
-import de.robv.android.xposed.XC_MethodHook
 import org.arkikeskus.launcher.data.SplitEvents
 import org.arkikeskus.launcher.data.SplitThree
 import java.lang.reflect.Field
@@ -65,7 +64,6 @@ import org.arkikeskus.launcher.xposed.ToFolark.send
  * "no" and Folark uses the old way.
  */
 internal object SplitThreeHook {
-    private const val CONTROLLER = "com.android.wm.shell.splitscreen.SplitScreenController"
     private const val FOLARK = "org.arkikeskus.launcher"
 
     /** WM Shell's split positions (SplitScreenConstants): the new app goes on the right / bottom. */
@@ -87,7 +85,6 @@ internal object SplitThreeHook {
     internal const val SNAP_MS = 350
 
     /** Motorola's split states (SplitState): three apps even, its carousel both ways, immersive. */
-    private const val SNAP_ALGORITHM = "com.android.wm.shell.common.split.DividerSnapAlgorithm"
     private const val STATE_THREE_EVEN = 5
     private const val STATE_CAROUSEL_RIGHT = 6
     private const val STATE_CAROUSEL_LEFT = 7
@@ -99,7 +96,6 @@ internal object SplitThreeHook {
     /** When the split state is logged after a third app was sent. */
     private const val THIRD_CHECK_MS = 1_500L
 
-    private const val STAGE_COORDINATOR = "com.android.wm.shell.splitscreen.StageCoordinator"
     /** Whether Folark's listener stepped out for the setSideStagePosition running on this thread. */
     private val stepOut = ThreadLocal.withInitial { false }
 
@@ -121,14 +117,14 @@ internal object SplitThreeHook {
         ToFolark.reset()
         this.loader = loader
         val probe = HookProbe(HookFeature.SPLIT_THREE, loader)
-        val cls = probe.cls(CONTROLLER)
+        val cls = probe.cls(SystemUiClass.SPLIT_SCREEN_CONTROLLER)
         if (cls == null) {
             probe.finish()
-            log("no $CONTROLLER in SystemUI; split hook stays off")
+            log("no ${SystemUiClass.SPLIT_SCREEN_CONTROLLER.shortName} in SystemUI; split hook stays off")
             return
         }
-        val capture = object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
+        val capture = object : HookCallback() {
+            override fun after(param: HookCall) {
                 catching { keep(param.thisObject) }
             }
         }
@@ -148,9 +144,9 @@ internal object SplitThreeHook {
      * the list while that method runs and back in after (it needs nothing from that call).
      */
     private fun guardSideStagePosition(probe: HookProbe) {
-        val cls = probe.cls(STAGE_COORDINATOR) ?: return
-        val hooked = probe.hookAll(cls, "setSideStagePosition", object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+        val cls = probe.cls(SystemUiClass.STAGE_COORDINATOR) ?: return
+        val hooked = probe.hookAll(cls, "setSideStagePosition", object : HookCallback() {
+                override fun before(param: HookCall) {
                     stepOut.set(false)
                     val listener = splitListener ?: return
                     catching {
@@ -160,7 +156,7 @@ internal object SplitThreeHook {
                     }
                 }
 
-                override fun afterHookedMethod(param: MethodHookParam) {
+                override fun after(param: HookCall) {
                     if (stepOut.get() != true) return
                     stepOut.set(false)
                     val listener = splitListener ?: return
@@ -183,9 +179,9 @@ internal object SplitThreeHook {
      * dividers are put back at state 5's stops). Anywhere else nothing changes.
      */
     private fun hookThreeEven(probe: HookProbe) {
-        val cls = probe.cls(SNAP_ALGORITHM) ?: return
-        val hooked = probe.hookAll(cls, "calculateNearestSplitSnapPosition", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
+        val cls = probe.cls(SystemUiClass.DIVIDER_SNAP_ALGORITHM) ?: return
+        val hooked = probe.hookAll(cls, "calculateNearestSplitSnapPosition", object : HookCallback() {
+                override fun after(param: HookCall) {
                     catching {
                         val result = param.result as? Int ?: return
                         if (result != STATE_CAROUSEL_LEFT && result != STATE_CAROUSEL_RIGHT && result != STATE_IMMERSIVE_3) return

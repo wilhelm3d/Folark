@@ -11,7 +11,6 @@ import android.os.Looper
 import android.os.Bundle
 import android.os.SystemClock
 import de.robv.android.xposed.IXposedHookLoadPackage
-import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
@@ -43,6 +42,13 @@ class RecentsHook : IXposedHookLoadPackage {
             // apps (the system launcher among them) also load SystemUI's code into their process
             // now and then; there's nothing to hook there (and no split screen to find).
             if (!lpparam.isFirstApplication || lpparam.processName != SYSTEMUI) return
+            // On the razr System UI's package is loaded a second time in its own process, about
+            // two seconds after start, in a class loader without System UI's classes: every look-up
+            // there fails, and installing again would only restart the split hook's outbox. Only a
+            // loader that has System UI's own Application class is hooked. (appInfo is read by name: the
+            // API stub Folark compiles against lacks that field; Vector's real class has it.)
+            val app = (Reflect.get(lpparam, "appInfo") as? android.content.pm.ApplicationInfo)?.className
+            if (app != null && find(app, loader) == null) return log("System UI loaded again without its classes; nothing to hook there")
             UnlockHook.install(loader, ::log)
             SplitThreeHook.install(loader, ::log)
             StatusBarPaddingHook.install(loader, ::log)
@@ -66,9 +72,9 @@ class RecentsHook : IXposedHookLoadPackage {
         // The main Recents command is always hooked here (we returned above if its class was gone).
         compat = HOOK_MAIN
 
-        XposedBridge.hookAllMethods(helper, "addCommand", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                val kind = commandKind(param.args?.getOrNull(0)) ?: return
+        Hooks.hookAll(helper, "addCommand", object : HookCallback() {
+            override fun before(param: HookCall) {
+                val kind = commandKind(param.args.getOrNull(0)) ?: return
                 if (kind != KIND_SHOW && kind != KIND_TOGGLE && kind != KIND_KEYBOARD) return
                 // Swipe-to-split also sends TOGGLE, but through its own method (not this one).
                 val context = appContext() ?: return
@@ -85,8 +91,8 @@ class RecentsHook : IXposedHookLoadPackage {
         val navHandle = find("com.android.quickstep.inputconsumers.NavHandleLongPressHandler", loader)
         if (navHandle != null) {
             compat = compat or HOOK_SEARCH
-            XposedBridge.hookAllMethods(navHandle, "getLongPressRunnable", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
+            Hooks.hookAll(navHandle, "getLongPressRunnable", object : HookCallback() {
+                override fun after(param: HookCall) {
                     val context = appContext() ?: return
                     if (!searchOn(context)) return
                     param.result = Runnable { openFolarkSearch(context) }
@@ -99,8 +105,8 @@ class RecentsHook : IXposedHookLoadPackage {
         val swipe = find("com.android.quickstep.AbsSwipeUpHandler", loader)
         if (swipe != null) {
             compat = compat or HOOK_SWIPE
-            XposedBridge.hookAllMethods(swipe, "calculateEndTarget", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
+            Hooks.hookAll(swipe, "calculateEndTarget", object : HookCallback() {
+                override fun after(param: HookCall) {
                     val target = param.result as? Enum<*> ?: return
                     if (target.name != "RECENTS") return
                     val context = appContext() ?: return
@@ -124,8 +130,8 @@ class RecentsHook : IXposedHookLoadPackage {
             var settled = 0
             for (name in SETTLED_METHODS) {
                 settled += catching {
-                    XposedBridge.hookAllMethods(swipe, name, object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
+                    Hooks.hookAll(swipe, name, object : HookCallback() {
+                        override fun after(param: HookCall) {
                             val open = pendingRecents ?: return
                             main.removeCallbacks(open)
                             // After this frame: the launcher finishes its own bookkeeping first.

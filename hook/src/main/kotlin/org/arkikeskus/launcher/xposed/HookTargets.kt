@@ -2,8 +2,6 @@ package org.arkikeskus.launcher.xposed
 
 import android.content.Context
 import android.net.Uri
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -12,6 +10,50 @@ import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.system.HookCheck
 import org.arkikeskus.launcher.system.HookFeature
 import org.arkikeskus.launcher.system.ModuleSelfTest
+
+/**
+ * Every System UI and WM Shell class the module hooks, in one table, so a new Android version is
+ * one edit here instead of a hunt through six hooks. Each entry lists its names newest first:
+ * when Android 18 (or a Motorola update) moves a class, its new name goes in front and the
+ * Android 17 name stays behind it as the fallback. [HookProbe.cls] tries them in that order and
+ * the self-test reports the first one when none exists.
+ *
+ * The names are as read from the razr fold's System UI on Android 17 (API 37).
+ */
+internal enum class SystemUiClass(vararg val names: String) {
+    KEYGUARD_UNLOCK_ANIMATION("com.android.systemui.keyguard.KeyguardUnlockAnimationController"),
+    PHONE_STATUS_BAR_VIEW("com.android.systemui.statusbar.phone.PhoneStatusBarView"),
+
+    /** Motorola only: the cover screen's status bar. */
+    MOTO_COVER_STATUS_BAR("com.motorola.systemui.cli.statusbar.CliStatusbarLinearLayout"),
+    SHADE_CONTAINER_CONTROLLER("com.android.systemui.shade.NotificationsQSContainerController"),
+    SHADE_CONTAINER("com.android.systemui.shade.NotificationsQuickSettingsContainer"),
+    NOTIFICATION_STACK("com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout"),
+    HEADS_UP_MANAGER("com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl"),
+    QS_FOOTER_ACTIONS("com.android.systemui.qs.footer.ui.compose.FooterActionsKt"),
+    QS_FOOTER_BUTTON_MODEL("com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel"),
+    QS_FOOTER_TEXT_MODEL("com.android.systemui.qs.footer.ui.viewmodel.FooterTextButtonViewModel"),
+    SPLIT_SCREEN_CONTROLLER("com.android.wm.shell.splitscreen.SplitScreenController"),
+    STAGE_COORDINATOR("com.android.wm.shell.splitscreen.StageCoordinator"),
+
+    /** Moved between packages over Android versions; the divider stops hook every one that exists. */
+    DIVIDER_SNAP_ALGORITHM(
+        "com.android.wm.shell.common.split.DividerSnapAlgorithm",
+        "com.android.wm.shell.shared.split.DividerSnapAlgorithm",
+    ),
+
+    /** Motorola's split layouts (WM Shell on the razr). */
+    SPLIT_LAYOUT_MANAGER("com.android.wm.shell.common.split.SplitLayoutManager"),
+    SPLIT_LAYOUT_TWO("com.android.wm.shell.common.split.SplitLayout2Apps"),
+    SPLIT_LAYOUT_THREE("com.android.wm.shell.common.split.SplitLayoutCarousel3Apps"),
+    ;
+
+    /** True when [name] is one of this class's names (a view's own class, a parameter type). */
+    fun matches(name: String?): Boolean = name != null && names.contains(name)
+
+    /** The class name without its package, for log lines and the self-test. */
+    val shortName: String get() = names.first().substringAfterLast('.')
+}
 
 /**
  * One feature's look-ups in System UI while it installs. Each hook asks through a probe instead
@@ -38,13 +80,16 @@ internal class HookProbe(val feature: HookFeature, private val loader: ClassLoad
         return null
     }
 
+    /** [cls] for an entry of the module's [SystemUiClass] table, its names in order. */
+    fun cls(target: SystemUiClass, optional: Boolean = false): Class<*>? = cls(*target.names, optional = optional)
+
     /**
      * Hooks every method [method] of [cls] and counts them. Nothing found (no class, or a class
      * without that method) is noted as missing, unless [optional].
      */
-    fun hookAll(cls: Class<*>?, method: String, callback: XC_MethodHook, optional: Boolean = false): Int {
+    fun hookAll(cls: Class<*>?, method: String, callback: HookCallback, optional: Boolean = false): Int {
         if (cls == null) return 0
-        val count = catching { XposedBridge.hookAllMethods(cls, method, callback).size }.getOrDefault(0)
+        val count = catching { Hooks.hookAll(cls, method, callback).size }.getOrDefault(0)
         if (count == 0 && !optional) missing += "${cls.simpleName}.$method"
         hooked += count
         return count

@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
-import de.robv.android.xposed.XC_MethodHook
 import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.system.HookFeature
 
@@ -26,7 +25,6 @@ import org.arkikeskus.launcher.system.HookFeature
  * revealing (so Folark only animates when that is Folark itself). Nothing else.
  */
 internal object UnlockHook {
-    private const val CONTROLLER = "com.android.systemui.keyguard.KeyguardUnlockAnimationController"
     private const val METHOD = "notifyStartSurfaceBehindRemoteAnimation"
 
     @Volatile private var installed = false
@@ -37,14 +35,14 @@ internal object UnlockHook {
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         if (installed) return
         val probe = HookProbe(HookFeature.UNLOCK_SYNC, loader)
-        val controller = probe.cls(CONTROLLER)
+        val controller = probe.cls(SystemUiClass.KEYGUARD_UNLOCK_ANIMATION)
         if (controller == null) {
             probe.finish()
-            log("no $CONTROLLER in SystemUI; unlock sync stays off")
+            log("no ${SystemUiClass.KEYGUARD_UNLOCK_ANIMATION.shortName} in SystemUI; unlock sync stays off")
             return
         }
-        probe.hookAll(controller, METHOD, object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
+        probe.hookAll(controller, METHOD, object : HookCallback() {
+            override fun before(param: HookCall) {
                 catching { onExitStart(param) }
             }
         })
@@ -52,11 +50,11 @@ internal object UnlockHook {
         log("unlock sync: hooked ${probe.finish().hooked} SystemUI method(s)")
     }
 
-    private fun onExitStart(param: XC_MethodHook.MethodHookParam) {
+    private fun onExitStart(param: HookCall) {
         val at = SystemClock.uptimeMillis()
         // Last argument: SystemUI was asked to show the app behind as the finger lifts the lock
         // screen (a swipe), rather than playing its own canned animation (fingerprint, face, PIN).
-        val bySwipe = param.args?.lastOrNull() as? Boolean ?: false
+        val bySwipe = param.args.lastOrNull() as? Boolean ?: false
         val context = appContext() ?: return
         worker.post {
             catching {
