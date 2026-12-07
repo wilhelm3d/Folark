@@ -1,5 +1,8 @@
 package org.arkikeskus.launcher.data
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -338,8 +341,8 @@ class LauncherAppsSource @Inject constructor(
         launcherApps.startMainActivity(appItem.componentName, appItem.user, null, launchOptions.floatingOptions(size))
     }
 
-    /** Whether the one-time split-screen grant was given (see [ShellSplit]). */
-    fun canSplitByCommand(): Boolean = ShellSplit.available(context)
+    /** Whether the one-time split-screen grant was given (see [org.arkikeskus.launcher.system.SystemBridge]). */
+    fun canSplitByCommand(): Boolean = SystemBridge.dumpReady(context)
 
     /**
      * Moves [packageName]'s newest task into the right half of a split screen, beside the app
@@ -350,9 +353,9 @@ class LauncherAppsSource @Inject constructor(
     suspend fun moveIntoSplit(packageName: String): Boolean {
         repeat(SPLIT_FIND_TRIES) {
             // One read per try: it finds the task and is what the move is checked against.
-            val read = ShellSplit.snapshot(context)
+            val read = SystemBridge.tasks(context).value
             val id = read?.taskOf(packageName)?.id
-            if (read != null && id != null) return ShellSplit.moveToSide(context, id, right = true, read = read)
+            if (read != null && id != null) return SystemBridge.moveToSide(context, id, right = true, read = read).ok
             kotlinx.coroutines.delay(SPLIT_RETRY_MS)
         }
         return false
@@ -364,10 +367,10 @@ class LauncherAppsSource @Inject constructor(
      */
     suspend fun launchAppPairThirdInSplit(pair: AppPair): Boolean =
         SplitThree.ready(context) &&
-            SplitThree.addThird(context, component = pair.app3ComponentName, user = userForSerial(pair.app3UserSerial))
+            SystemBridge.addThird(context, component = pair.app3ComponentName, user = userForSerial(pair.app3UserSerial)).ok
 
     /** Switches the split showing now to Android's layout [snap] (see [SplitThree.snap]). */
-    suspend fun snapSplit(snap: Int, forTask: Int = -1): Boolean = SplitThree.ready(context) && SplitThree.snap(context, snap, forTask)
+    suspend fun snapSplit(snap: Int, forTask: Int = -1): Boolean = SplitThree.ready(context) && SystemBridge.snap(context, snap, forTask).ok
 
     /** Opens the optional third app of [pair] in a floating window over the split pair. */
     fun launchAppPairThird(pair: AppPair, size: SizeChoice): Result<Unit> = catching {

@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.system.SystemBridge
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -498,7 +499,7 @@ private fun RootGrantCard(onDone: () -> Unit) {
                 onClick = {
                     working = true
                     scope.launch {
-                        outcome = withContext(Dispatchers.IO) { RootGrants.grantEverything(context.applicationContext) }
+                        outcome = withContext(Dispatchers.IO) { SystemBridge.grantEverything(context.applicationContext) }
                         working = false
                         onDone()
                     }

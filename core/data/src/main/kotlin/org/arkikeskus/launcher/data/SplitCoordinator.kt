@@ -1,5 +1,9 @@
 package org.arkikeskus.launcher.data
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.rootIf
+import org.arkikeskus.launcher.system.SystemBridge
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.app.PendingIntent
@@ -30,7 +34,7 @@ data class SplitApp(val packageName: String, val app: AppItem? = null, val taskI
 /**
  * Every way Folark puts apps side by side — the taskbar, Recents, the split picker — in one place,
  * so they all take the same steps: the Split engine setting (Settings ▸ Recents ▸ Split screen),
- * the checks that keep WM Shell from throwing (see [ShellSplit]), one read of what is open per step
+ * the checks that keep WM Shell from throwing (see [org.arkikeskus.launcher.system.SystemBridge]), one read of what is open per step
  * instead of one per question, and a last check that the split really formed.
  *
  * The functions suspend until the split is up (or has failed) and say whether it worked; callers
@@ -61,7 +65,7 @@ class SplitCoordinator @Inject constructor(
         val readyAt = SplitThree.readyAt(context)
         if (SplitEvents.live || readyAt == 0L || eventsAskedFor == readyAt || !SplitThree.ready(context)) return
         eventsAskedFor = readyAt
-        scope.launch { SplitThree.requestEvents(context) }
+        scope.launch { SystemBridge.requestSplitEvents(context).ok }
     }
 
     /** Split screen can be made at all (the grant, root, or the module). */
@@ -93,7 +97,7 @@ class SplitCoordinator @Inject constructor(
         val offer = _undoOffer.value ?: return false
         _undoOffer.value = null
         val route = route()
-        val id = offer.keep.taskId ?: withContext(Dispatchers.IO) { ShellSplit.taskIdOf(context, offer.keep.packageName, route.root) }
+        val id = offer.keep.taskId ?: withContext(Dispatchers.IO) { SystemBridge.taskIdOf(context, offer.keep.packageName, rootIf(route.root)) }
         return exitFirst(id ?: -1, route.root)
     }
 
@@ -141,7 +145,7 @@ class SplitCoordinator @Inject constructor(
         if (!on) return
         val sizes = SplitSizes.of(context, packages) ?: return
         if (SplitSizes.isEven(sizes)) return
-        SplitThree.snapFractions(context, sizes)
+        SystemBridge.snapFractions(context, sizes).ok
     }
 
     /**
@@ -151,7 +155,7 @@ class SplitCoordinator @Inject constructor(
     suspend fun pairWithFront(app: AppItem, appOnRight: Boolean, partnerIfHome: AppItem?, peek: Boolean = false): Boolean {
         val route = route()
         if (!route.any) return false
-        val front = withContext(Dispatchers.IO) { ShellSplit.recent(context, route.root) }?.frontApp()
+        val front = withContext(Dispatchers.IO) { SystemBridge.recentTasks(context, rootIf(route.root)).value }?.frontApp()
         val partner = when {
             front != null && !front.isApp(app.packageName) -> SplitApp(front.packageName, null, front.id)
             partnerIfHome != null -> SplitApp(partnerIfHome)
@@ -180,7 +184,7 @@ class SplitCoordinator @Inject constructor(
     suspend fun ensurePaired(first: SplitApp, second: SplitApp, firstOnRight: Boolean): Boolean {
         val route = route()
         delay(LANDED_CHECK_MS)
-        val read = withContext(Dispatchers.IO) { ShellSplit.snapshot(context, route.root) }
+        val read = withContext(Dispatchers.IO) { SystemBridge.tasks(context, rootIf(route.root)).value }
         val t1 = first.taskId ?: read?.taskOf(first.packageName)?.id
         val t2 = read?.taskOf(second.packageName)?.id
         if (read != null && t1 != null && t2 != null && read.isStaged(t1) && read.isStaged(t2)) {
@@ -195,7 +199,7 @@ class SplitCoordinator @Inject constructor(
     /** Brings back a split from Recents: as it was when it is still staged, else [a] left and [b] right. */
     suspend fun restore(a: SplitApp, b: SplitApp): Boolean {
         val route = route()
-        val read = withContext(Dispatchers.IO) { ShellSplit.recent(context, route.root) }
+        val read = withContext(Dispatchers.IO) { SystemBridge.recentTasks(context, rootIf(route.root)).value }
         val ta = a.taskId ?: read?.taskOf(a.packageName)?.id
         val tb = b.taskId ?: read?.taskOf(b.packageName)?.id
         if (read != null && ta != null && tb != null && read.isStaged(ta) && read.isStaged(tb)) {
@@ -214,13 +218,13 @@ class SplitCoordinator @Inject constructor(
     suspend fun addThird(third: SplitApp, native: Boolean, orSideStage: Boolean = true, even: Boolean = false, peek: Boolean = false): Boolean {
         val route = route()
         if (native && SplitThree.ready(context)) {
-            val id = third.taskId ?: withContext(Dispatchers.IO) { ShellSplit.taskIdOf(context, third.packageName, route.root) }
+            val id = third.taskId ?: withContext(Dispatchers.IO) { SystemBridge.taskIdOf(context, third.packageName, rootIf(route.root)) }
             val app = third.app
             // What is staged before: a new task staged after the request is the third (E27).
             val stagedBefore = SplitEvents.stagedNow()
             val ok = when {
-                id != null -> SplitThree.addThird(context, taskId = id)
-                app != null -> SplitThree.addThird(context, component = app.componentName, user = app.user)
+                id != null -> SystemBridge.addThird(context, taskId = id).ok
+                app != null -> SystemBridge.addThird(context, component = app.componentName, user = app.user).ok
                 else -> false
             }
             // System UI can say yes and still not make a third pane (Motorola's split accepts the
@@ -232,15 +236,15 @@ class SplitCoordinator @Inject constructor(
                 // [even]: asked for (the split drawer's 33/33/33), whatever the setting.
                 // [peek]: Motorola's three-app peek instead (the middle app big, the others at the edges).
                 val thirds = !peek && (even || catching { settingsRepository.settings(ScreenType.INNER).first().recents.threeEven }.getOrDefault(true))
-                if (peek) SplitThree.snap(context, SplitThree.SNAP_THREE_PEEK)
-                else if (thirds) SplitThree.snap(context, SplitThree.SNAP_THREE_EVEN)
+                if (peek) SystemBridge.snap(context, SplitThree.SNAP_THREE_PEEK).ok
+                else if (thirds) SystemBridge.snap(context, SplitThree.SNAP_THREE_EVEN).ok
                 return true
             }
         }
         if (!orSideStage || !route.commands) return false
-        val id = (third.taskId ?: withContext(Dispatchers.IO) { ShellSplit.taskIdOf(context, third.packageName, route.root) })
+        val id = (third.taskId ?: withContext(Dispatchers.IO) { SystemBridge.taskIdOf(context, third.packageName, rootIf(route.root)) })
             ?: return false
-        val moved = withContext(Dispatchers.IO) { ShellSplit.moveToSide(context, id, right = true, root = route.root) }
+        val moved = withContext(Dispatchers.IO) { SystemBridge.moveToSide(context, id, right = true, via = rootIf(route.root)).ok }
         return (moved && awaitInSplit(listOf(id), route.root)).also { if (it) Haptics.play(context, Haptics.Event.SPLIT) }
     }
 
@@ -250,7 +254,7 @@ class SplitCoordinator @Inject constructor(
      * without the module, or when the divider has no such stop on this screen.
      */
     suspend fun snapTo(snap: Int, forTask: Int = -1): Boolean =
-        SplitThree.ready(context) && SplitThree.snap(context, snap, forTask)
+        SplitThree.ready(context) && SystemBridge.snap(context, snap, forTask).ok
 
     // ------------------------------------------------------------------ a notification beside an app
 
@@ -263,7 +267,7 @@ class SplitCoordinator @Inject constructor(
     suspend fun openBeside(intent: PendingIntent, packageName: String, userId: Int): Boolean {
         val route = route()
         if (!route.any) return false
-        val read = withContext(Dispatchers.IO) { ShellSplit.recent(context, route.root) } ?: return false
+        val read = withContext(Dispatchers.IO) { SystemBridge.recentTasks(context, rootIf(route.root)).value } ?: return false
         val other = read.lastApp(except = packageName) ?: return false
         val partner = SplitApp(other.packageName, null, other.id)
         val formed = (route.native && intentNatively(intent, packageName, userId, partner, route.root)) ||
@@ -321,14 +325,14 @@ class SplitCoordinator @Inject constructor(
         exitFirst(first, root)
         SplitEvents.forget(listOf(first))
         val userId = android.os.Process.myUid() / PER_USER_RANGE
-        if (!SplitThree.startIntentAndTask(context, pending, userId, first, intentOnRight = true)) return false
+        if (!SystemBridge.startIntentAndTask(context, pending, userId, first, intentOnRight = true).ok) return false
         return awaitSecondWindow(packageName, before, first, root) != null
     }
 
     /** WM Shell's commands: the new window opened, the running one brought over it and moved left. */
     private suspend fun twiceByCommands(launch: android.content.Intent, packageName: String, first: Int, before: Set<Int>, root: Boolean): Boolean {
         exitFirst(first, root)
-        val started = withContext(Dispatchers.Main) { catching { context.startActivity(launch) }.isSuccess }.also { ShellSplit.forget() }
+        val started = withContext(Dispatchers.Main) { catching { context.startActivity(launch) }.isSuccess }.also { SystemBridge.forgetTasks() }
         if (!started) return false
         val second = awaitNewTask(packageName, before, root) ?: return false
         delay(PARTNER_SETTLE_MS)
@@ -336,7 +340,7 @@ class SplitCoordinator @Inject constructor(
         delay(FRONT_SETTLE_MS)
         SplitEvents.forget(listOf(t1, second))
         val moved = withContext(Dispatchers.IO) {
-            ShellSplit.moveToSide(context, t1, right = false, root = root, read = read.fresh(root))
+            SystemBridge.moveToSide(context, t1, right = false, via = rootIf(root), read = read.fresh(root)).ok
         }
         return moved && awaitInSplit(listOf(t1, second), root)
     }
@@ -344,7 +348,7 @@ class SplitCoordinator @Inject constructor(
     /** A task of [packageName] that wasn't there before ([before]), once it is running. */
     private suspend fun awaitNewTask(packageName: String, before: Set<Int>, root: Boolean): Int? = withContext(Dispatchers.IO) {
         repeat(FIND_TRIES * 2) {
-            val read = ShellSplit.snapshot(context, root)
+            val read = SystemBridge.tasks(context, rootIf(root)).value
             read?.tasks?.firstOrNull { it.isApp(packageName) && it.id !in before }?.let { return@withContext it.id }
             delay(FIND_RETRY_MS * 2)
         }
@@ -355,7 +359,7 @@ class SplitCoordinator @Inject constructor(
     private suspend fun awaitSecondWindow(packageName: String, before: Set<Int>, first: Int, root: Boolean): Int? = withContext(Dispatchers.IO) {
         repeat(VERIFY_TRIES * 2) {
             delay(VERIFY_STEP_MS)
-            val read = ShellSplit.snapshot(context, root) ?: return@repeat
+            val read = SystemBridge.tasks(context, rootIf(root)).value ?: return@repeat
             val id = read.tasks.firstOrNull { it.isApp(packageName) && it.id !in before }?.id ?: return@repeat
             if (read.isStaged(id) && read.isStaged(first)) return@withContext id
         }
@@ -366,7 +370,7 @@ class SplitCoordinator @Inject constructor(
         val id = partner.taskId ?: return false
         exitFirst(id, root)
         SplitEvents.forget(listOf(id))
-        if (!SplitThree.startIntentAndTask(context, intent, userId, id, intentOnRight = true)) return false
+        if (!SystemBridge.startIntentAndTask(context, intent, userId, id, intentOnRight = true).ok) return false
         return awaitBeside(packageName, id, root)
     }
 
@@ -380,7 +384,7 @@ class SplitCoordinator @Inject constructor(
         delay(FRONT_SETTLE_MS)
         SplitEvents.forget(listOf(t1, t2))
         val moved = withContext(Dispatchers.IO) {
-            ShellSplit.moveToSide(context, t2, right = false, root = root, read = read.fresh(root))
+            SystemBridge.moveToSide(context, t2, right = false, via = rootIf(root), read = read.fresh(root)).ok
         }
         return moved && awaitInSplit(listOf(t1, t2), root)
     }
@@ -394,13 +398,13 @@ class SplitCoordinator @Inject constructor(
             if (id != null) {
                 if (SplitEvents.awaitStaged(listOf(id, partnerTask), EVENT_WAIT_MS)) return@withContext true
                 // No word in time: one read decides.
-                val read = ShellSplit.snapshot(context, root)
+                val read = SystemBridge.tasks(context, rootIf(root)).value
                 return@withContext read != null && read.isStaged(id) && read.isStaged(partnerTask)
             }
         }
         repeat(VERIFY_TRIES * 2) {
             delay(VERIFY_STEP_MS)
-            val read = ShellSplit.snapshot(context, root) ?: return@repeat
+            val read = SystemBridge.tasks(context, rootIf(root)).value ?: return@repeat
             val id = read.taskOf(packageName)?.id
             if (id != null && read.isStaged(id) && read.isStaged(partnerTask)) return@withContext true
         }
@@ -434,7 +438,7 @@ class SplitCoordinator @Inject constructor(
             delay(SUGGEST_AFTER_MS)
             val route = route()
             if (!route.any) return@launch
-            val read = withContext(Dispatchers.IO) { ShellSplit.snapshot(context, route.root) }
+            val read = withContext(Dispatchers.IO) { SystemBridge.tasks(context, rootIf(route.root)).value }
             if (read != null && read.splitShowing.any { it.isApp(partnerPackage) }) return@launch
             // The app has to still be the one in front (it wasn't closed again at once).
             if (read != null && read.frontApp()?.isApp(app.packageName) == false) return@launch
@@ -459,7 +463,7 @@ class SplitCoordinator @Inject constructor(
 
     /** Android's peek view for the split showing now: the app on the [peekOnLeft] side peeks in. */
     suspend fun snapPeek(peekOnLeft: Boolean): Boolean =
-        SplitThree.ready(context) && SplitThree.snap(context, if (peekOnLeft) SplitThree.SNAP_PEEK_LEFT else SplitThree.SNAP_PEEK_RIGHT)
+        SplitThree.ready(context) && SystemBridge.snap(context, if (peekOnLeft) SplitThree.SNAP_PEEK_LEFT else SplitThree.SNAP_PEEK_RIGHT).ok
 
     /** Closes the split, keeping [keepTaskId] (-1: none) in front. */
     suspend fun exit(keepTaskId: Int): Boolean {
@@ -497,7 +501,7 @@ class SplitCoordinator @Inject constructor(
             delay(PICKER_START_MS)
             val (id, read) = bringToFront(first, route.root) ?: return
             delay(FRONT_SETTLE_MS)
-            withContext(Dispatchers.IO) { ShellSplit.moveToSide(context, id, right = true, root = route.root, read = read.fresh(route.root)) }
+            withContext(Dispatchers.IO) { SystemBridge.moveToSide(context, id, right = true, via = rootIf(route.root), read = read.fresh(route.root)).ok }
         } else {
             // The first app first (it ends up on the left), then the picker, which moves itself right.
             bringToFront(first, route.root)
@@ -532,11 +536,11 @@ class SplitCoordinator @Inject constructor(
     suspend fun dockPicker(pickerTaskId: Int, first: SplitApp? = null, firstOnRight: Boolean = false): Boolean {
         val route = route()
         if (route.native && first != null) {
-            val firstId = first.taskId ?: withContext(Dispatchers.IO) { ShellSplit.taskIdOf(context, first.packageName, route.root) }
+            val firstId = first.taskId ?: withContext(Dispatchers.IO) { SystemBridge.taskIdOf(context, first.packageName, rootIf(route.root)) }
             if (firstId != null && firstId != pickerTaskId) {
                 val position = if (firstOnRight) SplitThree.SPLIT_POSITION_RIGHT else SplitThree.SPLIT_POSITION_LEFT
                 SplitEvents.forget(listOf(firstId, pickerTaskId))
-                if (SplitThree.startSplitTasks(context, firstId, pickerTaskId, position) &&
+                if (SystemBridge.startSplitTasks(context, firstId, pickerTaskId, position).ok &&
                     awaitInSplit(listOf(firstId, pickerTaskId), route.root)
                 ) return true
             }
@@ -548,12 +552,12 @@ class SplitCoordinator @Inject constructor(
             val (id, read) = bringToFront(first ?: return false, route.root) ?: return false
             delay(FRONT_SETTLE_MS)
             return withContext(Dispatchers.IO) {
-                ShellSplit.moveToSide(context, id, right = true, root = route.root, read = read.fresh(route.root))
+                SystemBridge.moveToSide(context, id, right = true, via = rootIf(route.root), read = read.fresh(route.root)).ok
             }
         }
         return withContext(Dispatchers.IO) {
             repeat(DOCK_TRIES) {
-                if (ShellSplit.moveToSide(context, pickerTaskId, right = true, root = route.root)) return@withContext true
+                if (SystemBridge.moveToSide(context, pickerTaskId, right = true, via = rootIf(route.root)).ok) return@withContext true
                 delay(DOCK_RETRY_MS)
             }
             false
@@ -564,7 +568,7 @@ class SplitCoordinator @Inject constructor(
     suspend fun cancelPicker(first: SplitApp) {
         val route = route()
         if (!route.commands) return
-        val id = first.taskId ?: withContext(Dispatchers.IO) { ShellSplit.taskIdOf(context, first.packageName, route.root) } ?: -1
+        val id = first.taskId ?: withContext(Dispatchers.IO) { SystemBridge.taskIdOf(context, first.packageName, rootIf(route.root)) } ?: -1
         exitFirst(id, route.root)
     }
 
@@ -577,7 +581,7 @@ class SplitCoordinator @Inject constructor(
         val (t1, _) = running(first, root) ?: open(first, root) ?: return false
         val position = if (firstOnRight) SplitThree.SPLIT_POSITION_RIGHT else SplitThree.SPLIT_POSITION_LEFT
         SplitEvents.forget(listOf(t1, t2))
-        if (!SplitThree.startSplitTasks(context, t1, t2, position)) return false
+        if (!SystemBridge.startSplitTasks(context, t1, t2, position).ok) return false
         return awaitInSplit(listOf(t1, t2), root)
     }
 
@@ -590,7 +594,7 @@ class SplitCoordinator @Inject constructor(
         delay(FRONT_SETTLE_MS)
         SplitEvents.forget(listOf(t1, t2))
         val moved = withContext(Dispatchers.IO) {
-            ShellSplit.moveToSide(context, t1, right = firstOnRight, root = root, read = read.fresh(root))
+            SystemBridge.moveToSide(context, t1, right = firstOnRight, via = rootIf(root), read = read.fresh(root)).ok
         }
         return moved && awaitInSplit(listOf(t1, t2), root)
     }
@@ -602,11 +606,11 @@ class SplitCoordinator @Inject constructor(
 
     /** [this] if it is recent enough to act on, else a new read (null when that fails). */
     private fun Read.fresh(root: Boolean): TaskSnapshot? =
-        if (System.currentTimeMillis() - at <= FRESH_MS) snapshot else ShellSplit.snapshot(context, root)
+        if (System.currentTimeMillis() - at <= FRESH_MS) snapshot else SystemBridge.tasks(context, rootIf(root)).value
 
     /** [app]'s running task (its known one, or the front-most of its package) and the read it was found in. */
     private suspend fun running(app: SplitApp, root: Boolean): Pair<Int, Read>? = withContext(Dispatchers.IO) {
-        val read = ShellSplit.snapshot(context, root) ?: return@withContext null
+        val read = SystemBridge.tasks(context, rootIf(root)).value ?: return@withContext null
         val id = app.taskId?.takeIf { read.isRunning(it) } ?: read.taskOf(app.packageName)?.id ?: return@withContext null
         id to Read(read)
     }
@@ -618,7 +622,7 @@ class SplitCoordinator @Inject constructor(
     private suspend fun bringToFront(app: SplitApp, root: Boolean): Pair<Int, Read>? {
         val found = running(app, root)
         val moved = found != null && withContext(Dispatchers.Main) {
-            catching { context.getSystemService(ActivityManager::class.java).moveTaskToFront(found.first, 0) }.isSuccess.also { ShellSplit.forget() }
+            catching { context.getSystemService(ActivityManager::class.java).moveTaskToFront(found.first, 0) }.isSuccess.also { SystemBridge.forgetTasks() }
         }
         return if (moved) found else open(app, root)
     }
@@ -627,14 +631,14 @@ class SplitCoordinator @Inject constructor(
     private suspend fun open(app: SplitApp, root: Boolean): Pair<Int, Read>? {
         val item = app.app ?: appRepository.apps.first().firstOrNull { it.packageName == app.packageName } ?: return null
         // No launch click: the split's own haptic follows once the two are side by side.
-        val launched = withContext(Dispatchers.Main) { appRepository.launch(item, haptic = false) }.isSuccess.also { ShellSplit.forget() }
+        val launched = withContext(Dispatchers.Main) { appRepository.launch(item, haptic = false) }.isSuccess.also { SystemBridge.forgetTasks() }
         return if (launched) awaitTask(app.packageName, root) else null
     }
 
     /** Waits for [packageName] to have a running task (it was just opened). */
     private suspend fun awaitTask(packageName: String, root: Boolean): Pair<Int, Read>? = withContext(Dispatchers.IO) {
         repeat(FIND_TRIES) {
-            val read = ShellSplit.snapshot(context, root)
+            val read = SystemBridge.tasks(context, rootIf(root)).value
             val id = read?.taskOf(packageName)?.id
             if (read != null && id != null) return@withContext id to Read(read)
             delay(FIND_RETRY_MS)
@@ -661,11 +665,11 @@ class SplitCoordinator @Inject constructor(
         if (SplitEvents.live) {
             if (SplitEvents.awaitStaged(ids, EVENT_WAIT_MS)) return@withContext true
             // No word in time: one read decides.
-            return@withContext ShellSplit.allStagedTaskIds(context, root).containsAll(ids)
+            return@withContext SystemBridge.allStagedTaskIds(context, rootIf(root)).containsAll(ids)
         }
         repeat(VERIFY_TRIES) {
             delay(VERIFY_STEP_MS)
-            val staged = ShellSplit.allStagedTaskIds(context, root)
+            val staged = SystemBridge.allStagedTaskIds(context, rootIf(root))
             if (ids.all { it in staged }) return@withContext true
         }
         false
@@ -674,16 +678,16 @@ class SplitCoordinator @Inject constructor(
     /**
      * Closes any split before a new one is made, keeping [keep] (-1: none) in front, and waits until
      * WM Shell has let its tasks go: told by System UI's split events when they come, else by
-     * reading the window list ([ShellSplit.exitSplit]).
+     * reading the window list ([org.arkikeskus.launcher.system.SystemBridge.exitSplit]).
      */
     private suspend fun exitFirst(keep: Int, root: Boolean): Boolean = withContext(Dispatchers.IO) {
-        if (!SplitEvents.live) return@withContext ShellSplit.exitSplit(context, keep, root)
-        val read = ShellSplit.snapshot(context, root) ?: return@withContext false
+        if (!SplitEvents.live) return@withContext SystemBridge.exitSplit(context, keep, rootIf(root)).ok
+        val read = SystemBridge.tasks(context, rootIf(root)).value ?: return@withContext false
         val ids = read.stagedIds.toList()
         if (ids.isEmpty()) return@withContext true
         SplitEvents.forget(ids)
-        if (!ShellSplit.exitSplit(context, keep, root, read = read, wait = false)) return@withContext false
-        SplitEvents.awaitUnstaged(ids, EVENT_WAIT_MS) || ShellSplit.snapshot(context, root)?.stagedIds.isNullOrEmpty()
+        if (!SystemBridge.exitSplit(context, keep, rootIf(root), read = read, wait = false).ok) return@withContext false
+        SplitEvents.awaitUnstaged(ids, EVENT_WAIT_MS) || SystemBridge.tasks(context, rootIf(root)).value?.stagedIds.isNullOrEmpty()
     }
 
     private companion object {

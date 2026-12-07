@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.home.taskbar
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.data.PendingIntents
 import org.arkikeskus.launcher.feature.taskbar.R
 import org.arkikeskus.launcher.data.SplitThree
@@ -22,7 +24,6 @@ import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.LiveActivity
 import org.arkikeskus.launcher.model.DividerLock
@@ -42,8 +43,8 @@ internal fun AppTaskbar.showSplitMenu(anchor: View, s: TaskbarSetup, fixed: Bool
     hideShortcuts()
     handler.removeCallbacks(collapse)
     scope.launch {
-        val ready = ShellSplit.available(context)
-        val tasks = if (ready) withContext(Dispatchers.IO) { ShellSplit.splitTasks(context) } else emptyList()
+        val ready = SystemBridge.dumpReady(context)
+        val tasks = if (ready) withContext(Dispatchers.IO) { SystemBridge.splitTasks(context) } else emptyList()
         if (!anchor.isAttachedToWindow) return@launch
         val rows = mutableListOf<Pair<String, (() -> Unit)?>>()
         when {
@@ -51,18 +52,18 @@ internal fun AppTaskbar.showSplitMenu(anchor: View, s: TaskbarSetup, fixed: Bool
             tasks.size < 2 -> rows += context.getString(R.string.taskbar_split_none) to null
             else -> {
                 rows += context.getString(R.string.taskbar_split_swap) to {
-                    scope.launch(Dispatchers.IO) { ShellSplit.swapSides(context) }
+                    scope.launch(Dispatchers.IO) { SystemBridge.swapSides(context).ok }
                 }
                 // Android's peek view, one tap (Folark's Vector module in SystemUI).
                 if (tasks.size == 2 && SplitThree.ready(context)) {
                     rows += context.getString(R.string.taskbar_split_peek_left) to {
-                        scope.launch { SplitThree.snap(context, SplitThree.SNAP_PEEK_LEFT) }
+                        scope.launch { SystemBridge.snap(context, SplitThree.SNAP_PEEK_LEFT).ok }
                     }
                     rows += context.getString(R.string.taskbar_split_peek_right) to {
-                        scope.launch { SplitThree.snap(context, SplitThree.SNAP_PEEK_RIGHT) }
+                        scope.launch { SystemBridge.snap(context, SplitThree.SNAP_PEEK_RIGHT).ok }
                     }
                     rows += context.getString(R.string.taskbar_split_even) to {
-                        scope.launch { SplitThree.snap(context, SplitThree.SNAP_EVEN) }
+                        scope.launch { SystemBridge.snap(context, SplitThree.SNAP_EVEN).ok }
                     }
                     // Divider sizes: each app two thirds (Settings ▸ Recents ▸ Split screen).
                     // The sizes, unless this phone moved one straight back to half and half (50/50 only).
@@ -82,7 +83,7 @@ internal fun AppTaskbar.showSplitMenu(anchor: View, s: TaskbarSetup, fixed: Bool
                 if (tasks.size == 3 && SplitThree.ready(context)) {
                     rows += context.getString(R.string.taskbar_split_three_even) to {
                         scope.launch {
-                            if (!SplitThree.snap(context, SplitThree.SNAP_THREE_EVEN)) {
+                            if (!SystemBridge.snap(context, SplitThree.SNAP_THREE_EVEN).ok) {
                                 Toast.makeText(context, R.string.taskbar_split_three_even_failed, Toast.LENGTH_LONG).show()
                             }
                         }
@@ -93,7 +94,7 @@ internal fun AppTaskbar.showSplitMenu(anchor: View, s: TaskbarSetup, fixed: Bool
                         R.string.taskbar_split_three_half_middle to listOf(250, 750),
                         R.string.taskbar_split_three_half_right to listOf(250, 500),
                     ).forEach { (label, fractions) ->
-                        rows += context.getString(label) to { scope.launch { SplitThree.snapFractions(context, fractions) } }
+                        rows += context.getString(label) to { scope.launch { SystemBridge.snapFractions(context, fractions).ok } }
                     }
                 }
                 // S13: the divider lock, one tap (Settings ▸ Recents & split screen ▸ Lock the divider).
@@ -108,7 +109,7 @@ internal fun AppTaskbar.showSplitMenu(anchor: View, s: TaskbarSetup, fixed: Bool
                 tasks.forEach { task ->
                     val label = allApps.firstOrNull { it.packageName == task.packageName }?.label ?: task.packageName
                     rows += context.getString(R.string.taskbar_split_keep, label) to {
-                        scope.launch(Dispatchers.IO) { ShellSplit.exitSplit(context, task.taskId) }
+                        scope.launch(Dispatchers.IO) { SystemBridge.exitSplit(context, task.taskId).ok }
                     }
                 }
             }

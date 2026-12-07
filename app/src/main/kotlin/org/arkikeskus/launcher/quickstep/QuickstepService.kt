@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.quickstep
 
+import org.arkikeskus.launcher.system.SystemUiStates
 import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
@@ -56,12 +57,14 @@ class QuickstepService : Service(), LauncherProxyBinder.Listener, SwipeGestures.
         Log.i(TAG, "System UI disconnected")
         gestures?.stop()
         gestures = null
+        SystemUiStates.onQuickstepGone()
         return false
     }
 
     override fun onDestroy() {
         gestures?.stop()
         gestures = null
+        SystemUiStates.onQuickstepGone()
         super.onDestroy()
     }
 
@@ -89,7 +92,11 @@ class QuickstepService : Service(), LauncherProxyBinder.Listener, SwipeGestures.
     override fun onSystemUiState(flags: Long, displayId: Int) {
         // Only the display the gesture monitor watches: another display's flags would switch the
         // gestures off (or on) for no reason on a foldable.
-        if (displayId == android.view.Display.DEFAULT_DISPLAY) systemUiState = flags
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) {
+            systemUiState = flags
+            // The same flags, for the taskbar and the island (SystemUiState).
+            SystemUiStates.onQuickstepFlags(flags)
+        }
     }
 
     // --- Gestures (the gesture thread) ---

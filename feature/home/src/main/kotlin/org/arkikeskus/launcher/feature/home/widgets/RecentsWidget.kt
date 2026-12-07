@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.home.widgets
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.content.Context
 import android.graphics.Bitmap
@@ -112,7 +114,7 @@ class RecentsWidgetViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), WidgetSettings())
 
     /** Android's task-list changes, only while the widget is collected (on screen and started). */
-    private val taskChanges = OpenTasks.changes
+    private val taskChanges = SystemBridge.taskChanges
 
     val recentTasks: StateFlow<List<RecentTaskItem>> = combine(
         appRepository.apps,
@@ -126,7 +128,7 @@ class RecentsWidgetViewModel @Inject constructor(
         val packageMap = apps.associateBy { it.packageName }
 
         // 1. Query open / running tasks from Android task dump
-        val openTasks: List<OpenTask> = OpenTasks.list(context).orEmpty()
+        val openTasks: List<OpenTask> = SystemBridge.openTasks(context).value.orEmpty()
         val runningPackages = openTasks.map { it.packageName }.toSet()
         val openTaskByPackage = openTasks.associateBy { it.packageName }
 

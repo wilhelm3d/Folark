@@ -1,5 +1,8 @@
 package org.arkikeskus.launcher.recents
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.app.ActivityManager
 import android.content.Context
 import androidx.compose.ui.graphics.ImageBitmap
@@ -27,14 +30,14 @@ import org.arkikeskus.launcher.data.AppRepository
 import org.arkikeskus.launcher.data.OpenTask
 import org.arkikeskus.launcher.data.OpenTasks
 import org.arkikeskus.launcher.data.SettingsRepository
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.data.SplitApp
 import org.arkikeskus.launcher.data.SplitCoordinator
 import org.arkikeskus.launcher.data.SplitThree
 import org.arkikeskus.launcher.data.di.ApplicationScope
 import org.arkikeskus.launcher.data.root.RootShell
 import org.arkikeskus.launcher.data.root.RootTasks
-import org.arkikeskus.launcher.data.root.ShellSafe
+import org.arkikeskus.launcher.system.AppOp
+import org.arkikeskus.launcher.system.AppOpMode
 import org.arkikeskus.launcher.data.root.TaskPictures
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.AppPair
@@ -147,7 +150,7 @@ class RecentsViewModel @Inject constructor(
                 // Read again only after a while, or when new apps show up (E16).
                 val fresh = System.currentTimeMillis() - memoryAt < MEMORY_KEEP_MS && packages.all { it in _memory.value }
                 if (!fresh) {
-                    _memory.value = withContext(Dispatchers.IO) { RootTasks.memoryKb(packages) }
+                    _memory.value = withContext(Dispatchers.IO) { SystemBridge.memoryKb(packages).value.orEmpty() }
                     memoryAt = System.currentTimeMillis()
                 }
             } else {
@@ -163,17 +166,17 @@ class RecentsViewModel @Inject constructor(
 
     private suspend fun load(s: LauncherSettings): RecentsState = kotlinx.coroutines.coroutineScope {
         // The task list and the split read are two separate dumps: both at once (E11).
-        val splitRead = if (s.recents.groupSplits) async { ShellSplit.stagedSplitTasks(context).map { it.taskId }.toSet() } else null
+        val splitRead = if (s.recents.groupSplits) async { SystemBridge.stagedSplitTasks(context).map { it.taskId }.toSet() } else null
         loadWith(s, splitRead)
     }
 
     private suspend fun loadWith(s: LauncherSettings, splitRead: kotlinx.coroutines.Deferred<Set<Int>>?): RecentsState {
-        val tasks = OpenTasks.list(context) ?: return RecentsState(loading = false, canList = false)
+        val tasks = SystemBridge.openTasks(context).value ?: return RecentsState(loading = false, canList = false)
         if (tasks.isEmpty() && OpenTasks.formatProblem != null) {
             return RecentsState(loading = false, canList = true, unreadable = true)
         }
         val needRoot = s.recents.thumbnails || s.recents.rootClose || s.recents.memoryBadge || (s.recents.pinned.isNotEmpty() && (s.recents.pinKeepAlive || s.recents.btnCloseAll))
-        val root = needRoot && RootShell.available()
+        val root = needRoot && SystemBridge.rootAvailable()
         val apps = appRepository.apps.first()
         // Apps by package and user, built once per load (E15).
         val byPackageUser = HashMap<String, AppItem>(apps.size * 2)
@@ -237,7 +240,7 @@ class RecentsViewModel @Inject constructor(
         val shown = sorted.filter { it.pinned } + sorted.filterNot { it.pinned }.take((s.recents.maxApps - sorted.count { it.pinned }).coerceAtLeast(0))
         if (root && s.recents.pinKeepAlive) {
             val running = shown.filter { it.pinned }.flatMap { c -> c.tasks.map { it.packageName } }.toSet()
-            if (running.isNotEmpty()) rememberExemptions(RootTasks.protect(running))
+            if (running.isNotEmpty()) rememberExemptions(SystemBridge.keepInMemory(running).value.orEmpty())
         }
         return RecentsState(loading = false, canList = true, root = root, cards = shown)
     }
@@ -361,7 +364,7 @@ class RecentsViewModel @Inject constructor(
         _state.value = _state.value.copy(cards = _state.value.cards - card)
         viewModelScope.launch(Dispatchers.IO) {
             for (task in card.tasks) {
-                if (!RootTasks.removeTask(context, task.taskId)) RootTasks.forceStop(task.packageName)
+                if (!SystemBridge.removeTasks(context, listOf(task.taskId)).ok) SystemBridge.forceStop(task.packageName)
             }
         }
     }
@@ -370,14 +373,14 @@ class RecentsViewModel @Inject constructor(
         Haptics.play(context, Haptics.Event.CLOSE_ALL)
         val cards = _state.value.cards
         // Closing single tasks works with root or with Folark's own REMOVE_TASKS grant.
-        val root = _state.value.root || RootTasks.canRemoveTasks(context)
+        val root = _state.value.root || SystemBridge.canRemoveTasks(context)
         val keep = cards.filter { it.pinned }
         _state.value = _state.value.copy(cards = if (root) keep else emptyList())
         viewModelScope.launch(Dispatchers.IO) {
             val others = cards.filterNot { it.pinned }.flatMap { c -> c.tasks.map { it.taskId } }
             val closed = when {
-                keep.isNotEmpty() && root -> RootTasks.removeTasks(context, others)
-                else -> ShellSplit.clearAllRecents(context) || (root && RootTasks.removeTasks(context, others))
+                keep.isNotEmpty() && root -> SystemBridge.removeTasks(context, others).ok
+                else -> SystemBridge.clearAllRecents(context).ok || (root && SystemBridge.removeTasks(context, others).ok)
             }
             // Nothing was actually closed (no DUMP grant and no root): put the cards back rather
             // than showing an empty Recents over apps that are still open.
@@ -406,14 +409,14 @@ class RecentsViewModel @Inject constructor(
             settingsRepository.setRecentsPinned(next)
             if (!s.recents.pinKeepAlive) return@launch
             withContext(Dispatchers.IO) {
-                if (!RootShell.available()) return@withContext
+                if (!SystemBridge.rootAvailable()) return@withContext
                 val packages = card.tasks.map { it.packageName }.toSet()
                 if (pin) {
-                    rememberExemptions(RootTasks.protect(packages))
+                    rememberExemptions(SystemBridge.keepInMemory(packages).value.orEmpty())
                 } else {
                     val exempt = settingsRepository.pinExemptions()
                     val stillPinned = next.map { it.substringBefore('/') }.toSet()
-                    for (p in packages - stillPinned) RootTasks.unprotect(p, p in exempt)
+                    for (p in packages - stillPinned) SystemBridge.releaseFromMemory(p, p in exempt)
                     settingsRepository.setPinExemptions(exempt - (packages - stillPinned))
                 }
             }
@@ -486,7 +489,7 @@ class RecentsViewModel @Inject constructor(
             openSingleTask(task, card.apps.firstOrNull())
             delay(PIP_OPEN_MS)
             withContext(Dispatchers.Main) {
-                if (!org.arkikeskus.launcher.feature.home.taskbar.LockAccessibilityService.goHome()) {
+                if (!SystemBridge.goHome()) {
                     catching {
                         context.startActivity(
                             android.content.Intent(android.content.Intent.ACTION_MAIN)
@@ -498,7 +501,7 @@ class RecentsViewModel @Inject constructor(
                 }
             }
             delay(PIP_CHECK_MS)
-            val mode = withContext(Dispatchers.IO) { ShellSplit.snapshot(context)?.tasks?.firstOrNull { it.id == task.taskId }?.mode }
+            val mode = withContext(Dispatchers.IO) { SystemBridge.tasks(context).value?.tasks?.firstOrNull { it.id == task.taskId }?.mode }
             if (mode != null && mode != "pinned") {
                 openSingleTask(task, card.apps.firstOrNull())
                 toast(R.string.recents_pip_refused, card.label)
@@ -555,10 +558,10 @@ class RecentsViewModel @Inject constructor(
     fun peekSplit(card: RecentsCard, side: RecentsAttachedSide, screen: android.graphics.Rect, peekFraction: Float) =
         splitActions.peekSplit(card, side, screen, peekFraction)
 
-    fun canSplit(): Boolean = ShellSplit.hasDump(context)
+    fun canSplit(): Boolean = SystemBridge.hasDump(context)
 
     fun recheckRoot() {
-        viewModelScope.launch(Dispatchers.IO) { RootShell.available(recheck = true) }
+        viewModelScope.launch(Dispatchers.IO) { SystemBridge.rootAvailable(recheck = true) }
     }
 
     fun toggleMute(card: RecentsCard) {
@@ -569,9 +572,9 @@ class RecentsViewModel @Inject constructor(
             val muting = pkgs.none { it in current }
             settingsRepository.setMutedPackages(if (muting) current + pkgs else current - pkgs)
             withContext(Dispatchers.IO) {
-                if (RootShell.available()) {
-                    val mode = if (muting) "ignore" else "allow"
-                    pkgs.forEach { p -> if (ShellSafe.isName(p)) RootShell.run("appops set $p PLAY_AUDIO $mode") }
+                if (SystemBridge.rootAvailable()) {
+                    val mode = if (muting) AppOpMode.IGNORE else AppOpMode.ALLOW
+                    pkgs.forEach { p -> SystemBridge.setAppOp(p, AppOp.PLAY_AUDIO, mode) }
                 }
             }
         }

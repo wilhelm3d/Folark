@@ -1,5 +1,6 @@
 import checks.CheckSdkGatesTask
 import checks.CheckStringsTask
+import checks.CheckSystemCallsTask
 import checks.GenerateSettingsIndexTask
 import checks.SettingsIndexGenerator
 import org.gradle.api.Plugin
@@ -13,6 +14,7 @@ import java.io.File
  *  - `generateSettingsIndex`: the search index of Settings is written from the settings screens
  *    before :feature:settings builds, so a new setting is always findable;
  *  - `checkSdkGates` ("NoRawSdkCheck"): `Build.VERSION` is read only in `Platform` (:core:device).
+ *  - `checkSystemCalls`: back-ends (root, DUMP, the module) are called only through `SystemBridge`.
  * All are plain Kotlin (no Python needed) and run before each module's `preBuild`.
  */
 class RepoChecksConventionPlugin : Plugin<Project> {
@@ -40,6 +42,16 @@ class RepoChecksConventionPlugin : Plugin<Project> {
             report.set(layout.buildDirectory.file("repo-checks/sdk-gates.txt"))
         }
 
+        val checkSystemCalls = tasks.register("checkSystemCalls", CheckSystemCallsTask::class.java) {
+            group = "verification"
+            description = "Finds back-end calls (root, DUMP, the module) that go around SystemBridge."
+            for (sub in subprojects) {
+                sources.from(fileTree(File(sub.projectDir, "src/main")) { include("**/*.kt") })
+            }
+            rootPath.set(root.absolutePath)
+            report.set(layout.buildDirectory.file("repo-checks/system-calls.txt"))
+        }
+
         val settingsDir = File(root, "feature/settings/src/main/kotlin/org/arkikeskus/launcher/feature/settings")
         val settingsIndex = tasks.register("generateSettingsIndex", GenerateSettingsIndexTask::class.java) {
             group = "build"
@@ -56,6 +68,7 @@ class RepoChecksConventionPlugin : Plugin<Project> {
             tasks.matching { it.name == "preBuild" }.configureEach {
                 dependsOn(checkStrings)
                 dependsOn(checkSdkGates)
+                dependsOn(checkSystemCalls)
                 if (isSettings) dependsOn(settingsIndex)
             }
         }

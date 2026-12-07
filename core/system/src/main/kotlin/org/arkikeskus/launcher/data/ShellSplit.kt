@@ -176,7 +176,7 @@ object ShellSplit {
         return false
     }
 
-    fun clearAllRecents(context: Context): Boolean = wmShell(context, false, "recents", "clearAll")
+    fun clearAllRecents(context: Context, root: Boolean = false): Boolean = wmShell(context, root, "recents", "clearAll")
 
     /**
      * Moves the running task [taskId] into split screen, on the right ([right]) or left; the app

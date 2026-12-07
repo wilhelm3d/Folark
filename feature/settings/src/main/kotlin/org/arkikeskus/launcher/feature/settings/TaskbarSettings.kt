@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.ui.component.onScreen
 import android.content.Context
 import android.widget.Toast
@@ -68,7 +69,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.arkikeskus.launcher.model.AppItem
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.model.LaunchGlow
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.TaskbarAnim
@@ -88,9 +88,9 @@ import kotlin.math.roundToInt
 import org.arkikeskus.launcher.model.catching
 
 /** Usage access, the same check the taskbar itself makes (an app-op, or the permission by default). */
-private fun usageAccessGranted(context: Context): Boolean = ShellSplit.hasUsageAccess(context)
+private fun usageAccessGranted(context: Context): Boolean = SystemBridge.hasUsageAccess(context)
 
-private fun splitPermissionGranted(context: Context): Boolean = ShellSplit.available(context)
+private fun splitPermissionGranted(context: Context): Boolean = SystemBridge.dumpReady(context)
 
 private fun openUsageAccess(context: Context) {
     // Straight to Folark's own switch where the system supports it, else the list of apps.
@@ -687,7 +687,7 @@ internal fun TaskbarSplitCard(s: LauncherSettings, viewModel: SettingsViewModel)
         icon = Icons.Rounded.VerticalSplit,
         sharedByBothDisplays = true,
     ) {
-        val grantCommand = ShellSplit.grantCommand(context.packageName)
+        val grantCommand = SystemBridge.grantCommand(context.packageName)
         ExpressiveActionItem(
             title = stringResource(R.string.settings_taskbar_split_setup),
             description = if (splitReady) {

@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.system.SystemBridge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,7 +68,7 @@ internal fun StatusBarIconsRow() {
                 // Root not known yet: ask it now (the root manager may show its question).
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
-                        org.arkikeskus.launcher.data.root.RootShell.available(recheck = true, prompt = true)
+                        SystemBridge.rootAvailable(recheck = true, prompt = true)
                     }
                     canChange = ok
                     if (ok) open = true

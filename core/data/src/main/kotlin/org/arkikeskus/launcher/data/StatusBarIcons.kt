@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.data
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.content.Context
 import android.provider.Settings
 import org.arkikeskus.launcher.data.root.RootShell
@@ -48,7 +50,7 @@ object StatusBarIcons {
     }.getOrDefault(emptySet())
 
     /** Whether Folark may change the list (the grant, or root). Can run `su`: call off the main thread. */
-    fun canChange(context: Context): Boolean = SystemControls.canWrite(context) || RootShell.available()
+    fun canChange(context: Context): Boolean = SystemControls.canWrite(context) || SystemBridge.rootAvailable()
 
     /** Hides or shows one icon. Off the main thread. */
     fun setHidden(context: Context, slot: String, hide: Boolean): Boolean {
@@ -66,10 +68,8 @@ object StatusBarIcons {
                 Settings.Secure.putString(context.contentResolver, KEY, value.ifEmpty { null })
             }.getOrDefault(false)
         }
-        if (!RootShell.available()) return false
         // Slot names are Folark's own fixed list (letters and underscores), safe in the command.
         val safe = slots.filter { it.all { c -> c.isLetterOrDigit() || c == '_' } }.joinToString(",")
-        val command = if (safe.isEmpty()) "settings delete secure $KEY" else "settings put secure $KEY $safe"
-        return RootShell.run(command) != null
+        return SystemBridge.putSecureSetting(KEY, safe.ifEmpty { null }).ok
     }
 }

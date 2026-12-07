@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 3.0 rebuild, WP2: system layer (7 December)
+- New `:core:system`: every call past an ordinary app's rights goes through one `SystemBridge`. It tries the module in System UI, root, the DUMP grant and the accessibility service, best first, and says which one did it or why none could (done, not there, refused, no answer in time). Before, each screen picked its own way and fallback. The repo check `checkSystemCalls` fails the build, with file and line, when code calls root, `dumpsys` or the module around it.
+- The window-list reader, the split commands, the module's split requests and the open-task list moved into `:core:system` (same names); root keys and gestures (lock, Recents, quick switch, the shade, the divider drag) moved into the bridge, with root and the accessibility service as each other's fallback as before. The split commands now also fall back to root on their own when the DUMP grant is missing.
+- One `OverlayWindows` host manager: the taskbar asks it for its windows instead of choosing between its own overlay and the accessibility service itself, so the island (WP7) can share the same host. Behaviour is unchanged.
+- `SystemUiState`: lock screen, shade, quick settings, dozing and immersive in one state, from System UI's own flags while Folark is the system Recents, else from the keyguard and screen broadcasts (registered only while something watches).
+- Settings ▸ Support ▸ System access: one line per way in (module, root, DUMP, accessibility service) with ✓ or ✗, and Fix system access (with root it gives every grant; without root it copies the adb command).
+
 ### 3.0 rebuild, WP1: device profile and camera holes (7 December)
 - Folark now needs Android 17 (minSdk 37). Every Android version check below that was removed; the few that may matter for Android 18 go through `Platform` in the new `:core:device` module, and the build fails (`checkSdkGates`, with file and line) when code anywhere else reads `Build.VERSION`.
 - New `:core:device`: the razr fold profile (cover or inner screen, size, rotation) and the camera hole, measured from the display cutout's path on every fold, unfold and rotation, never hard-coded. The status bar and the launcher's top clearance use it; a hole that is not where the cover (centred at the top) or the inner screen (top right) has it is logged.

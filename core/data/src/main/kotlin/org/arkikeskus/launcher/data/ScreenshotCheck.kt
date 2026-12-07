@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.data
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.SystemBridge
 import android.content.Context
 import org.arkikeskus.launcher.data.root.RootShell
 import org.arkikeskus.launcher.data.root.RootTasks
@@ -16,10 +18,10 @@ object ScreenshotCheck {
     fun run(context: Context): String = buildString {
         appendLine("Folark screenshot check")
         appendLine("Root switch (Settings ▸ Root): " + if (RootShell.enabled) "on" else "OFF")
-        val rootOk = RootShell.available(recheck = true)
+        val rootOk = SystemBridge.rootAvailable(recheck = true)
         appendLine("1. Root: " + if (rootOk) "yes" else "NO (su refused or missing)")
-        appendLine("   id: " + (RootShell.run("id")?.trim() ?: "-"))
-        val tasks = OpenTasks.list(context)
+        appendLine("   id: " + (SystemBridge.rootIdentity().value ?: "-"))
+        val tasks = SystemBridge.openTasks(context).value
         if (tasks == null) {
             appendLine("2. Open apps: CAN'T READ (no DUMP grant)")
             return@buildString
@@ -28,13 +30,12 @@ object ScreenshotCheck {
         tasks.take(4).forEach { appendLine("   #${it.taskId} ${it.packageName} user ${it.userId}") }
         if (!rootOk) return@buildString
         val first = tasks.firstOrNull() ?: return@buildString
-        val dir = "/data/system_ce/${first.userId}/snapshots"
-        appendLine("3. Folder $dir:")
-        val listing = RootShell.run("ls -la $dir 2>&1 | head -8; echo '   inside:'; find $dir -mindepth 2 -maxdepth 3 2>&1 | head -12; echo \"   files for #${first.taskId}:\"; find $dir -name '${first.taskId}*' 2>&1 | head -6")
+        appendLine("3. Folder /data/system_ce/${first.userId}/snapshots:")
+        val listing = SystemBridge.taskPictureFolder(first.userId, first.taskId).value
         appendLine(listing?.trimEnd()?.prependIndent("   ") ?: "   (no answer)")
-        val file = RootTasks.snapshot(first.taskId, first.userId)
+        val file = SystemBridge.taskPicture(first.taskId, first.userId).value
         appendLine("4. File for #${first.taskId}: " + (file?.let { "${it.size} bytes" } ?: "none"))
-        val fromSystem = RootTasks.snapshotsFromSystem(context, listOf(first.taskId))
+        val fromSystem = SystemBridge.taskPicturesFromSystem(context, listOf(first.taskId)).value.orEmpty()
         appendLine("5. From the task manager: " + (fromSystem[first.taskId]?.let { "${it.size} bytes" } ?: "none"))
         val log = catching { java.io.File(java.io.File(context.cacheDir, "recents_shots"), "helper.log").readText() }.getOrNull()
         if (!log.isNullOrBlank()) appendLine("   helper said:\n" + log.trim().lines().take(12).joinToString("\n") { "   $it" })

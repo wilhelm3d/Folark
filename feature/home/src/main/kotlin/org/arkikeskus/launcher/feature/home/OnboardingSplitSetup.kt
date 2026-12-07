@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.data.SplitThree
 import org.arkikeskus.launcher.model.catching
 
@@ -59,8 +59,8 @@ private data class SplitSetupState(
 
 private fun readSplitSetup(context: Context) = SplitSetupState(
     overlay = catching { Settings.canDrawOverlays(context) }.getOrDefault(false),
-    usage = ShellSplit.hasUsageAccess(context),
-    dump = ShellSplit.hasDump(context),
+    usage = SystemBridge.hasUsageAccess(context),
+    dump = SystemBridge.hasDump(context),
     module = SplitThree.running(context),
 )
 
@@ -82,7 +82,7 @@ internal fun SplitSetupPage() {
             delay(CHECK_EVERY_MS)
         }
     }
-    val command = remember { ShellSplit.grantCommand(context.packageName) }
+    val command = remember { SystemBridge.grantCommand(context.packageName) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 12.dp),

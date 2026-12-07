@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.home.taskbar
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.data.PendingIntents
 import org.arkikeskus.launcher.feature.taskbar.R
 import org.arkikeskus.launcher.model.AppPair
@@ -51,7 +53,6 @@ import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.data.AppRepository
 import org.arkikeskus.launcher.data.FolarkRecents
 import org.arkikeskus.launcher.data.LauncherAppsSource
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.data.SplitCoordinator
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.LiveActivity
@@ -294,7 +295,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
         if (withRecents) {
             row.addView(barButton(R.drawable.ic_taskbar_recents, R.string.taskbar_recents, size, fixed,
                 onTap = { openRecents(s) },
-                onHold = if (s.quickSwitch) ({ LockAccessibilityService.quickSwitch() }) else null),
+                onHold = if (s.quickSwitch) ({ SystemBridge.quickSwitch() }) else null),
                 LinearLayout.LayoutParams(size, size).apply {
                     marginStart = dp(s.spacingDp) / 2
                     marginEnd = dp(s.spacingDp) / 2
@@ -486,10 +487,10 @@ internal fun AppTaskbar.showPairLayouts(anchor: View, pair: AppPair, s: TaskbarS
     rows += context.getString(R.string.taskbar_pair_open_saved) to { open(pair) }
     if (pair.hasThirdApp) {
         rows += context.getString(R.string.taskbar_split_three_even) to {
-            open(pair.copy(thirdMode = AppPair.THIRD_PANE)) { waitForThree(); org.arkikeskus.launcher.data.SplitThree.snap(context, org.arkikeskus.launcher.data.SplitThree.SNAP_THREE_EVEN) }
+            open(pair.copy(thirdMode = AppPair.THIRD_PANE)) { waitForThree(); SystemBridge.snap(context, org.arkikeskus.launcher.data.SplitThree.SNAP_THREE_EVEN).ok }
         }
         rows += context.getString(R.string.taskbar_pair_three_peek) to {
-            open(pair.copy(thirdMode = AppPair.THIRD_PANE)) { waitForThree(); org.arkikeskus.launcher.data.SplitThree.snap(context, org.arkikeskus.launcher.data.SplitThree.SNAP_THREE_PEEK) }
+            open(pair.copy(thirdMode = AppPair.THIRD_PANE)) { waitForThree(); SystemBridge.snap(context, org.arkikeskus.launcher.data.SplitThree.SNAP_THREE_PEEK).ok }
         }
     } else {
         rows += context.getString(R.string.taskbar_split_even) to { open(pair.copy(layout = AppPair.LAYOUT_EVEN, peek = false)) }

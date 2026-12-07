@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.quickstep
 
+import org.arkikeskus.launcher.system.SystemUiFlags
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Handler
@@ -206,18 +207,18 @@ internal class SwipeGestures(
         /** The window is smallest once the finger is this share of the screen height up. */
         const val DRAG_RANGE = 0.5f
 
-        // System UI's state flags (QuickStepContract, as read from this phone's launcher).
-        const val SCREEN_PINNING = 1L
-        const val NAV_BAR_HIDDEN = 2L
-        const val NOTIFICATION_PANEL_EXPANDED = 4L
-        const val BOUNCER_SHOWING = 8L
-        const val KEYGUARD_SHOWING = 64L
-        const val HOME_DISABLED = 256L
-        const val KEYGUARD_OCCLUDED = 512L
-        const val QUICK_SETTINGS_EXPANDED = 2048L
-        const val ALLOW_IGNORING_BAR_VISIBILITY = 131072L
-        const val DEVICE_DOZING = 2097152L
-        const val NAVIGATION_BAR_DISABLED = 137438953472L
+        // System UI's state flags: one copy, in :core:system (SystemUiFlags), named here for the gesture code.
+        const val SCREEN_PINNING = SystemUiFlags.SCREEN_PINNING
+        const val NAV_BAR_HIDDEN = SystemUiFlags.NAV_BAR_HIDDEN
+        const val NOTIFICATION_PANEL_EXPANDED = SystemUiFlags.NOTIFICATION_PANEL_EXPANDED
+        const val BOUNCER_SHOWING = SystemUiFlags.BOUNCER_SHOWING
+        const val KEYGUARD_SHOWING = SystemUiFlags.KEYGUARD_SHOWING
+        const val HOME_DISABLED = SystemUiFlags.HOME_DISABLED
+        const val KEYGUARD_OCCLUDED = SystemUiFlags.KEYGUARD_OCCLUDED
+        const val QUICK_SETTINGS_EXPANDED = SystemUiFlags.QUICK_SETTINGS_EXPANDED
+        const val ALLOW_IGNORING_BAR_VISIBILITY = SystemUiFlags.ALLOW_IGNORING_BAR_VISIBILITY
+        const val DEVICE_DOZING = SystemUiFlags.DEVICE_DOZING
+        const val NAVIGATION_BAR_DISABLED = SystemUiFlags.NAVIGATION_BAR_DISABLED
         const val BLOCKING = SCREEN_PINNING or NOTIFICATION_PANEL_EXPANDED or BOUNCER_SHOWING or
             HOME_DISABLED or QUICK_SETTINGS_EXPANDED or DEVICE_DOZING or NAVIGATION_BAR_DISABLED
 

@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.home.taskbar
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.feature.taskbar.R
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -71,7 +73,7 @@ internal fun AppTaskbar.recentApps(s: TaskbarSetup): List<AppItem> {
     val myUser = Process.myUserHandle()
     // Open apps from Android's task list (one-time DUMP grant), for the dots, open-apps mode and
     // the split pair below (read once for all three).
-    val open = OpenTasks.list(context)
+    val open = SystemBridge.openTasks(context).value
     runningPackages = open?.map { it.packageName }?.toSet().orEmpty()
     // The newest task of each open app (the list is newest first), for the previews.
     openTaskOf = if (s.openPreviews) open?.asReversed()?.associate { it.packageName to (it.taskId to it.userId) }.orEmpty() else emptyMap()
