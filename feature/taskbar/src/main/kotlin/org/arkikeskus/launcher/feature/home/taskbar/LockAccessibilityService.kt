@@ -181,6 +181,12 @@ class LockAccessibilityService : AccessibilityService() {
          */
         fun toggleSplitScreen(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) ?: false
 
+        /**
+         * Home, as the Home key does it: the app in front hears that the person is leaving (an app
+         * playing video then goes into picture-in-picture). False when the service isn't running.
+         */
+        fun goHome(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
+
         /** Opens Android's recents screen (on this phone, Motorola's own); false without the service. */
         fun openRecents(): Boolean = RootActions.run(
             RootFeatures.recentsMode,

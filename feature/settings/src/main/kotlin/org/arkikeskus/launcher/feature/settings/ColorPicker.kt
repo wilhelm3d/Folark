@@ -82,7 +82,7 @@ internal fun ColorSwatchRow(
     val selectedRgb = selected or OPAQUE
     val isCustom = presets.none { (it or OPAQUE) == selectedRgb }
     Column(modifier = modifier.padding(vertical = 4.dp)) {
-        Text(text = title, color = palette.text, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+        Text(text = title, color = palette.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(10.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -261,7 +261,7 @@ private fun PickerSlider(
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp)
                     .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(track),
             )
             Slider(

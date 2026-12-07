@@ -54,6 +54,8 @@ class RecentsHookState : ContentProvider() {
             }
             put(StatusBarPaddingHook.METHOD) { _, _ -> statusBarPadding() }
             put(DividerStopsHook.METHOD) { _, _ -> dividerStops() }
+            put(org.arkikeskus.launcher.data.ShadeDock.METHOD) { _, extras -> shadeDock(extras) }
+            put(ModulePrefs.METHOD_BUILD) { _, extras -> onModuleBuild(extras) }
         }
     }
 
@@ -85,6 +87,15 @@ class RecentsHookState : ContentProvider() {
         }
     }
 
+    /** System UI says which Folark install its module code comes from (ModulePrefs.systemUiOutdated). */
+    private fun onModuleBuild(extras: Bundle?): Bundle? {
+        if (callingPackage != RecentsHook.SYSTEMUI) return null
+        val context = context ?: return null
+        val build = extras?.getLong(ModulePrefs.EXTRA_BUILD, 0L) ?: 0L
+        context.getSharedPreferences(ModulePrefs.FILE, 0).edit().putLong(ModulePrefs.SYSTEMUI_BUILD, build).apply()
+        return Bundle().apply { putBoolean(ModulePrefs.EXTRA_BUILD, true) }
+    }
+
     /** System UI only: split requests and reports (the module's [SplitThreeHook] there). */
     private fun onSplit(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (callingPackage != RecentsHook.SYSTEMUI) return null
@@ -111,6 +122,8 @@ class RecentsHookState : ContentProvider() {
             putBoolean(StatusBarPaddingHook.EXTRA_ON, on)
             putInt(StatusBarPaddingHook.EXTRA_INNER, cache.statusBarInner ?: 0)
             putInt(StatusBarPaddingHook.EXTRA_COVER, cache.statusBarCover ?: 0)
+            putInt(StatusBarPaddingHook.EXTRA_SHADE, cache.shadeHeight ?: 100)
+            putBoolean(StatusBarPaddingHook.EXTRA_BESIDE_DOCK, cache.shadeBesideDock ?: true)
         }
     }
 
@@ -122,11 +135,31 @@ class RecentsHookState : ContentProvider() {
             putBoolean(DividerStopsHook.EXTRA_ON, cache?.dividerOn ?: true)
             putBoolean(DividerStopsHook.EXTRA_FREE, cache?.dividerFree ?: true)
             putString(DividerStopsHook.EXTRA_LOCK, cache?.dividerLock ?: "off")
-            putBoolean(DividerStopsHook.EXTRA_MARKS, cache?.dividerMarks ?: true)
-            putBoolean(DividerStopsHook.EXTRA_HAPTICS, cache?.dividerHaptics ?: true)
+            putBoolean(DividerStopsHook.EXTRA_MARKS, cache?.dividerMarks ?: false)
+            putBoolean(DividerStopsHook.EXTRA_HAPTICS, cache?.dividerHaptics ?: false)
             putBoolean(DividerStopsHook.EXTRA_KEEP, cache?.keepSplitSize ?: true)
             putBoolean(DividerStopsHook.EXTRA_PEEK_FLING, cache?.peekFlingClose ?: false)
+            putBoolean(DividerStopsHook.EXTRA_SPRING, cache?.dividerSpring ?: true)
+            putBoolean(DividerStopsHook.EXTRA_HUN_OTHER_SIDE, cache?.hunOtherSide ?: true)
         }
+    }
+
+    /** System UI (the module's [ShadeDockHook]): the shade opened or closed; the taskbar answers where its dock is. */
+    private fun shadeDock(extras: Bundle?): Bundle? {
+        if (callingPackage != RecentsHook.SYSTEMUI || extras == null) return null
+        val answer = org.arkikeskus.launcher.data.ShadeDock.onShade ?: return null
+        val open = extras.getBoolean(org.arkikeskus.launcher.data.ShadeDock.EXTRA_OPEN)
+        val footer = extras.getInt(org.arkikeskus.launcher.data.ShadeDock.EXTRA_FOOTER_WIDTH)
+        val gap = extras.getInt(org.arkikeskus.launcher.data.ShadeDock.EXTRA_GAP)
+        val result = java.util.concurrent.atomic.AtomicReference<IntArray?>()
+        val done = java.util.concurrent.CountDownLatch(1)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            result.set(catching { answer(open, footer, gap) }.getOrNull())
+            done.countDown()
+        }
+        done.await(SHADE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val dock = result.get() ?: return null
+        return Bundle().apply { putIntArray(org.arkikeskus.launcher.data.ShadeDock.EXTRA_DOCK, dock) }
     }
 
     /** SystemUI (the module's [UnlockHook]) says the lock screen has started to leave. */
@@ -183,3 +216,5 @@ class RecentsHookState : ContentProvider() {
 
 /** How long System UI's first question may wait for Folark's settings on the binder thread (E5). */
 private const val PROVIDER_WAIT_MS = 400L
+/** How long System UI's shade question waits for the taskbar on Folark's main thread. */
+private const val SHADE_WAIT_MS = 300L

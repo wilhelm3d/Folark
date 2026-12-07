@@ -520,8 +520,8 @@ private fun PermissionRow(title: String, description: String, granted: Boolean, 
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .background(Color.White.copy(alpha = if (granted) 0.05f else 0.08f), RoundedCornerShape(18.dp))
-            .then(if (granted) Modifier.border(1.dp, AURORA_GREEN_LIGHT.copy(alpha = 0.45f), RoundedCornerShape(18.dp)) else Modifier)
+            .background(Color.White.copy(alpha = if (granted) 0.05f else 0.08f), RoundedCornerShape(20.dp))
+            .then(if (granted) Modifier.border(1.dp, AURORA_GREEN_LIGHT.copy(alpha = 0.45f), RoundedCornerShape(20.dp)) else Modifier)
             .clickable(enabled = !granted, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

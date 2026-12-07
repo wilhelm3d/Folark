@@ -94,6 +94,21 @@
     <!-- Haptic feedback for Folark's own actions (Settings ▸ Appearance ▸ Haptics). -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Folark as Android's Recents app (the folark-recents Magisk module): Android grants these to
+         whichever app is its Recents ("recents" protection), as it does to the system launcher.
+         Without the module they are simply not granted. -->
+    <uses-permission android:name="android.permission.MONITOR_INPUT" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.START_TASKS_FROM_RECENTS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REMOVE_TASKS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.STATUS_BAR" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.STOP_APP_SWITCHES" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_FRAME_BUFFER" tools:ignore="ProtectedPermissions" />
+    <!-- Recents app only: without it SurfaceFlinger ignores turning a window (gesture animations). -->
+    <uses-permission android:name="android.permission.ROTATE_SURFACE_FLINGER" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ALLOW_SLIPPERY_TOUCHES" tools:ignore="ProtectedPermissions" />
+
     <!-- See which apps expose a launcher activity (for the app drawer). -->
     <queries>
         <intent>
@@ -124,7 +139,7 @@
             android:taskAffinity=""
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize|stateHidden"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale|uiMode"
             android:theme="@style/Theme.ArkikeskusLauncher.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -138,7 +153,7 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale|uiMode"
             android:label="@string/settings_label"
             android:theme="@style/Theme.ArkikeskusLauncher" />
 
@@ -151,7 +166,7 @@
             android:taskAffinity="org.arkikeskus.launcher.recents"
             android:excludeFromRecents="true"
             android:noHistory="false"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale|uiMode"
             android:theme="@style/Theme.ArkikeskusLauncher.Recents" />
 
         <!-- Split-select picker: Folark's app drawer shown in the empty pane of a split. Resizeable
@@ -165,6 +180,26 @@
             android:excludeFromRecents="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- "Open beside" in the share sheet (Settings ▸ Recents ▸ Split screen ▸ Share beside):
+             what is shared opens in the picked app, side by side with the app it came from. Its
+             own task, so the app shared from stays the last app behind it. -->
+        <activity
+            android:name=".share.ShareBesideActivity"
+            android:exported="true"
+            android:label="@string/share_beside_label"
+            android:taskAffinity="org.arkikeskus.launcher.sharebeside"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
 
         <!-- Scheduled app pairs: a translucent trampoline a schedule notification taps, which
              launches the pair and is gone (PairScheduler.kt). -->
@@ -214,6 +249,28 @@
             android:authorities="org.arkikeskus.launcher.recentshook"
             android:exported="true" />
 
+        <!-- Folark as Android's Recents app: System UI binds this for the gestures and the Recents
+             key (quickstep/QuickstepService.kt). Only System UI may bind it (STATUS_BAR_SERVICE),
+             and only once the folark-recents Magisk module has made Folark a system app. -->
+        <service
+            android:name=".quickstep.QuickstepService"
+            android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE">
+            <intent-filter>
+                <action android:name="android.intent.action.QUICKSTEP_SERVICE" />
+            </intent-filter>
+        </service>
+
+        <!-- After the first unlock: has System UI look for that service again (it only looks at
+             start-up and on package changes, and Folark's isn't up before the unlock). -->
+        <receiver
+            android:name=".quickstep.QuickstepNudgeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Notification dots: the system binds this once the user grants notification access. -->
         <service
             android:name=".notifications.NotificationDotListenerService"
@@ -223,6 +280,16 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <!-- Text from Recents cards (ML Kit, all on the phone): its usage statistics would go to
+             Google through this transport backend. Without it they are never sent. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
         </service>
     </application>
 

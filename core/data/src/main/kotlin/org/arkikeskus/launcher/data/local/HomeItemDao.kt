@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -42,6 +43,14 @@ interface HomeItemDao {
 
     @Insert
     suspend fun insert(item: HomeItemEntity): Long
+
+    /** Inserts a batch with one prepared statement (undo of a multi-select removal, layout copies). */
+    @Insert
+    suspend fun insertAll(items: List<HomeItemEntity>): List<Long>
+
+    /** Writes whole rows back in one prepared statement (reflow moves every row twice). */
+    @Update
+    suspend fun updateAll(items: List<HomeItemEntity>)
 
     @Query("DELETE FROM home_items WHERE id = :id")
     suspend fun deleteById(id: Long)

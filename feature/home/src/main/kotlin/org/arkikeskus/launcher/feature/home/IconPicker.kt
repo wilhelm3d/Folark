@@ -1,7 +1,10 @@
 package org.arkikeskus.launcher.feature.home
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.IconShape
@@ -48,6 +52,11 @@ internal fun IconPickerDialog(
     /** This app's own shape (null: it follows the global one), and setting it (null: follow again). */
     shape: IconShape?,
     onShape: (IconShape?) -> Unit,
+    /** Themed icons are on: the glyph colour row is offered. */
+    themed: Boolean,
+    /** This app's own glyph colour (0xRRGGBB; null: the theme's), and setting it. */
+    glyph: Int?,
+    onGlyph: (Int?) -> Unit,
     packs: List<Pair<String, String>>,
     hasCustomIcon: Boolean,
     loadNames: suspend (pack: String) -> List<String>,
@@ -87,6 +96,35 @@ internal fun IconPickerDialog(
                             onClick = { onShape(value) },
                             label = { Text(stringResource(label), maxLines = 1) },
                         )
+                    }
+                }
+                // The themed icon's glyph in a colour of its own, to make one app stand out.
+                if (themed) {
+                    Text(stringResource(R.string.icon_picker_glyph), style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = glyph == null,
+                            onClick = { onGlyph(null) },
+                            label = { Text(stringResource(R.string.icon_picker_glyph_theme), maxLines = 1) },
+                        )
+                        GLYPH_COLOURS.forEach { rgb ->
+                            val chosen = glyph == rgb
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color(0xFF000000 or rgb.toLong()))
+                                    .then(
+                                        if (chosen) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                                        else Modifier,
+                                    )
+                                    .selectable(selected = chosen, role = Role.RadioButton) { onGlyph(rgb) },
+                            )
+                        }
                     }
                 }
                 if (pack == null) {
@@ -162,6 +200,9 @@ internal fun IconPickerDialog(
         },
     )
 }
+
+/** The glyph colours an app can have of its own (0xRRGGBB): red, orange, yellow, green, teal, blue, violet, pink. */
+private val GLYPH_COLOURS = listOf(0xFF6B6B, 0xFFA94D, 0xFFD43B, 0x69DB7C, 0x38D9A9, 0x4DABF7, 0x9775FA, 0xF783AC)
 
 /** The shapes an app can have of its own, with their names. */
 private val APP_SHAPES = listOf(

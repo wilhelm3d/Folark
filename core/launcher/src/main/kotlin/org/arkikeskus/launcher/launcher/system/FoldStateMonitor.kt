@@ -127,22 +127,33 @@ class FoldStateMonitor @Inject constructor() {
                 val panel = activity.windowManager.maximumWindowMetrics.bounds
                 rememberInnerSize(panel.width(), panel.height())
             }
+            val motoState = activity?.let { MotoFoldHelper.getFoldState(it) }
             return when (foldingState) {
-                FoldingFeature.State.HALF_OPENED -> FoldState.HALF_OPENED
+                FoldingFeature.State.HALF_OPENED -> when (motoState) {
+                    FoldState.LAPTOP -> FoldState.LAPTOP
+                    FoldState.STAND -> FoldState.STAND
+                    else -> FoldState.HALF_OPENED
+                }
                 FoldingFeature.State.FLAT -> FoldState.OPENED
                 else -> FoldState.CLOSED
             }
         }
 
-        // 2. The folding feature went away after OPENED/HALF_OPENED. Usually the phone was folded, but
+        // 2. The folding feature went away after an inner state. Usually the phone was folded, but
         //    WindowInfoTracker also drops the feature when the window stops spanning the hinge (Folark
         //    in multi-window, or a transient empty emission during a configuration change). Only call
-        //    it CLOSED when the display itself no longer looks like the inner panel.
-        if (previousFoldState == FoldState.OPENED || previousFoldState == FoldState.HALF_OPENED) {
-            return if (activity != null && isOnInnerPanel(activity)) previousFoldState else FoldState.CLOSED
+        //    it an outer state when the display itself no longer looks like the inner panel.
+        if (previousFoldState != null && previousFoldState.screenType == ScreenType.INNER) {
+            return if (activity != null && isOnInnerPanel(activity)) previousFoldState else (activity?.let { MotoFoldHelper.getFoldState(it) } ?: FoldState.CLOSED)
         }
 
-        // 3. Fallback for static displays (tablets vs phone outer screens) when no folding feature exists
+        // 3. Check Motorola device state if available (e.g. for TENT posture on outer screen)
+        val motoState = activity?.let { MotoFoldHelper.getFoldState(it) }
+        if (motoState != null) {
+            return motoState
+        }
+
+        // 4. Fallback for static displays (tablets vs phone outer screens) when no folding feature exists
         val isInner = if (activity != null) isInnerDisplay(activity) else false
         val result = if (isInner) FoldState.OPENED else FoldState.CLOSED
 
@@ -217,8 +228,8 @@ class FoldStateMonitor @Inject constructor() {
                 return@collect
             }
 
-            val prevScreenType = if (lastState == FoldState.CLOSED) ScreenType.OUTER else ScreenType.INNER
-            val newScreenType = if (incomingState == FoldState.CLOSED) ScreenType.OUTER else ScreenType.INNER
+            val prevScreenType = lastState.screenType
+            val newScreenType = incomingState.screenType
 
             if (newScreenType != prevScreenType) {
                 // Instant physical display switch: emit immediately without delay
@@ -235,6 +246,39 @@ class FoldStateMonitor @Inject constructor() {
                     send(incomingState)
                 }
             }
+        }
+    }
+
+    internal object MotoFoldHelper {
+        /**
+         * Reflective lookup for Motorola's `MotoFoldManager.getDeviceState()`.
+         * 0 = CLOSED, 1 = TENT, 2 = STAND, 3 = LAPTOP, 4 = OPENED, 8 = HALF_OPENED
+         */
+        fun getFoldState(context: android.content.Context): FoldState? = catching {
+            val service = context.getSystemService("moto_fold") ?: getServiceFromServiceManager("moto_fold")
+                ?: return@catching null
+            val method = service.javaClass.getMethod("getDeviceState")
+            val code = method.invoke(service) as? Int ?: return@catching null
+            mapDeviceState(code)
+        }.getOrNull()
+
+        private fun getServiceFromServiceManager(name: String): Any? = catching {
+            val smClass = Class.forName("android.os.ServiceManager")
+            val getService = smClass.getMethod("getService", String::class.java)
+            val binder = getService.invoke(null, name) as? android.os.IBinder ?: return@catching null
+            val stubClass = Class.forName("com.motorola.fold.IMotoFoldManager\$Stub")
+            val asInterface = stubClass.getMethod("asInterface", android.os.IBinder::class.java)
+            asInterface.invoke(null, binder)
+        }.getOrNull()
+
+        internal fun mapDeviceState(code: Int): FoldState? = when (code) {
+            0 -> FoldState.CLOSED
+            1 -> FoldState.TENT
+            2 -> FoldState.STAND
+            3 -> FoldState.LAPTOP
+            4 -> FoldState.OPENED
+            8 -> FoldState.HALF_OPENED
+            else -> null
         }
     }
 }

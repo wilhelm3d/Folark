@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.ui.component
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
+import org.arkikeskus.launcher.ui.theme.InkOnLight
 import android.graphics.drawable.Icon
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -80,7 +82,7 @@ fun LivePill(
     }
     // A running clock: the text changes once a second.
     val now by rememberSecondTick(activity.ticks)
-    val ink = if (light) Color(0xFF1B1B1F) else Color.White
+    val ink = if (light) InkOnLight else Color.White
     val glowPad = 6.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -117,7 +119,7 @@ fun LivePill(
             color = ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            fontFamily = if (activity.ticks) FontFamily.Monospace else null,
+            fontFamily = if (activity.ticks) LauncherFontFamily.Monospace else null,
             maxLines = 1,
         )
         val title = activity.title.takeIf { it.isNotBlank() && it != activity.shortText(now) }

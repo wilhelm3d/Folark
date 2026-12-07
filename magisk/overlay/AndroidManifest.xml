@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names Folark as Android's Recents app. Static, above Motorola's own launcher overlay (31). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.arkikeskus.launcher.recentsoverlay">
+    <overlay
+        android:targetPackage="android"
+        android:isStatic="true"
+        android:priority="999" />
+    <application android:hasCode="false" />
+</manifest>

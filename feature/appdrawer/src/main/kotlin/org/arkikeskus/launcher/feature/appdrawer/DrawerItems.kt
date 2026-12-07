@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -36,9 +38,27 @@ import org.arkikeskus.launcher.ui.expressive.ExpressiveSectionTitle
 // AppDrawerScreen.kt). The list layout (a LazyColumn) and the grid layout (a LazyVerticalGrid) show
 // the same things in the same order; only how one item is added differs, and that is [DrawerItems].
 
+/**
+ * The drawer's notification badge counts, read where the icon draws its badge. The drawer passes this
+ * one stable object down instead of the map: a new notification then only recomposes the scopes that
+ * look a count up, not the list the map used to be passed through.
+ */
+@Stable
+internal class DrawerBadges(
+    private val counts: State<Map<String, Int>>,
+    /** Settings ▸ App drawer ▸ notification dots; while off no count is shown. */
+    private val enabled: Boolean,
+) {
+    /** The unread count of [app]. */
+    fun of(app: AppItem): Int = if (enabled) counts.value[app.badgeKey] ?: 0 else 0
+
+    /** A folder's badge is the counts of the apps in it added up. */
+    fun total(apps: Iterable<AppItem>): Int = if (enabled) apps.sumOf { counts.value[it.badgeKey] ?: 0 } else 0
+}
+
 /** What an app row or cell in the drawer needs: its badge and look, and where taps, drags and drops go. */
 internal class DrawerAppDeps(
-    val badges: Map<String, Int>,
+    val badges: DrawerBadges,
     val badgeShowCount: Boolean,
     val badgeScale: Float,
     val showLabels: Boolean,
@@ -85,7 +105,7 @@ internal class DrawerListItems(private val scope: LazyListScope, deps: DrawerApp
         scope.items(items = apps, key = { it.key }, contentType = { "app" }) { app ->
             AppListRow(
                 app = app,
-                badgeCount = deps.badges[app.badgeKey] ?: 0,
+                badges = deps.badges,
                 badgeShowCount = deps.badgeShowCount,
                 badgeScale = deps.badgeScale,
                 showLabels = deps.showLabels,
@@ -178,7 +198,7 @@ internal fun DrawerItems.browse(
                 showLabel = deps.showLabels,
                 drag = deps.folderDrag,
                 tileSize = deps.iconSize,
-                badgeCount = folder.apps.sumOf { deps.badges[it.badgeKey] ?: 0 },
+                badgeCount = deps.badges.total(folder.apps),
                 badgeShowCount = deps.badgeShowCount,
                 badgeScale = deps.badgeScale,
                 onClick = { onFolderClick(folder) },

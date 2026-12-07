@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.ui.theme.InkOnLight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,9 @@ import org.arkikeskus.launcher.model.FolderShape
 import org.arkikeskus.launcher.model.FolderTheme
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.SizeChoice
+import org.arkikeskus.launcher.model.ThemedStyle
+import org.arkikeskus.launcher.ui.component.folderIconsColors
+import org.arkikeskus.launcher.ui.component.folderSolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import org.arkikeskus.launcher.ui.component.AppIcon
@@ -46,12 +50,14 @@ import org.arkikeskus.launcher.ui.component.folderTileShape
  */
 internal data class FolderStyle(
     val shape: FolderShape = FolderShape.ICON,
-    val theme: FolderTheme = FolderTheme.GLASS,
+    val theme: FolderTheme = FolderTheme.ICONS,
     val preview: FolderPreview = FolderPreview.GRID_2,
     val openColumns: Int = 4,
     val openSize: SizeChoice = SizeChoice.MEDIUM,
     /** The apps in the tile open with a tap on them (Settings ▸ Folders ▸ Open apps from the tile). */
     val directApps: Boolean = false,
+    /** How the app icons are themed (null: they aren't), for the "Like icons" colour. */
+    val icons: ThemedStyle? = null,
 )
 
 /** The folder style of the display in use; provided by HomeScreen from the settings. */
@@ -59,18 +65,14 @@ internal val LocalFolderStyle = compositionLocalOf { FolderStyle() }
 
 /** The solid background of a folder [theme], or null for Liquid Glass (which is not one colour). */
 @Composable
-internal fun folderThemeColor(theme: FolderTheme): Color? = when (theme) {
-    FolderTheme.DARK -> Color(0xE6131418)
-    FolderTheme.LIGHT -> Color(0xEBF5F5F7)
-    FolderTheme.ACCENT -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-    else -> null
-}
+internal fun folderThemeColor(theme: FolderTheme): Color? = folderSolidColor(theme, LocalFolderStyle.current.icons)
 
 /** The text colour that reads on a folder [theme]'s background. */
 @Composable
 internal fun folderContentColor(theme: FolderTheme): Color = when (theme) {
+    FolderTheme.ICONS -> folderIconsColors(LocalFolderStyle.current.icons)?.second ?: MaterialTheme.colorScheme.onSurface
     FolderTheme.DARK -> Color.White
-    FolderTheme.LIGHT -> Color(0xFF1B1B1F)
+    FolderTheme.LIGHT -> InkOnLight
     FolderTheme.ACCENT -> MaterialTheme.colorScheme.onPrimaryContainer
     else -> MaterialTheme.colorScheme.onSurface
 }

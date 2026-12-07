@@ -39,6 +39,9 @@ internal object DividerStopsHook {
     const val EXTRA_HAPTICS = "haptics"
     const val EXTRA_KEEP = "keep"
     const val EXTRA_PEEK_FLING = "peek_fling"
+    /** Folark's own divider moves settle with a small spring ([SpringInterpolator]). */
+    const val EXTRA_SPRING = "spring"
+    const val EXTRA_HUN_OTHER_SIDE = "hun_other_side"
     val CHANGED_URI: Uri = Uri.parse("content://${RecentsHook.STATE_AUTHORITY}/divider_stops")
 
     /**
@@ -52,12 +55,17 @@ internal object DividerStopsHook {
     /** Which dividers are locked: "off", "two", "three" or "all" (S13). */
     @Volatile private var lock = "off"
     /** Let-go near ⅓ / ½ / ⅔ lands on it (S5); a tick when the divider passes one (S6). */
-    @Volatile private var marks = true
-    @Volatile private var haptics = true
+    @Volatile private var marks = false
+    @Volatile private var haptics = false
     /** A split keeps its sizes when the phone turns or folds (S7). */
     @Volatile private var keep = true
     /** A fling of peek view's divider towards the strip closes that app (P13). */
     @Volatile private var peekFling = false
+    /** Folark's own snaps (sizes, ⅓ / ⅔, three even) settle with a small spring. */
+    @Volatile private var spring = true
+    /** Settings ▸ Split screen ▸ Notifications on the other side, for [HeadsUpSideHook]. */
+    @Volatile var hunOtherSide = true
+        private set
     /** A divider is being dragged now (for the marks overlay and the ticks). */
     @Volatile private var dragging = false
     @Volatile private var lastZone = -1
@@ -98,6 +106,8 @@ internal object DividerStopsHook {
     private const val LAYOUT_3 = "com.android.wm.shell.common.split.SplitLayoutCarousel3Apps"
     /** How long a let-go divider takes to settle (it is already where it stays). */
     private const val FREE_SNAP_MS = 120
+    /** How long a springy snap of Folark's takes at least (time to swing out and settle). */
+    private const val SPRING_MS = 520
     /** Motorola's peek states: the strip at the start (left / top) or at the end. */
     private const val STATE_PEEK_START = 23
     private const val STATE_PEEK_END = 22
@@ -230,6 +240,7 @@ internal object DividerStopsHook {
                         val mine = snaps.isNotEmpty() && snaps.all { it in FOLARK_SNAPS } && !ours
                         snapSetOurs.set(mine)
                         if (mine) ours = true
+                        if (mine && spring) springy(param.args)
                     }
 
                     override fun afterHookedMethod(param: MethodHookParam) {
@@ -251,6 +262,37 @@ internal object DividerStopsHook {
         }
         hooked += hookDragAndLock(loader)
         if (algorithm != null) log("free divider: hooked $hooked method(s)")
+    }
+
+    /**
+     * A snap of Folark's own (its sizes, the ⅓ / ⅔ stops, three even) settles with a spring: its
+     * interpolator swapped for [SpringInterpolator], and given a little longer to swing out. A
+     * snap that doesn't move (the free divider resting where it was let go) is left as it is.
+     */
+    private fun springy(args: Array<Any?>) {
+        val at = args.indexOfLast { it is android.view.animation.Interpolator }
+        if (at < 1) return
+        val duration = args[at - 1] as? Int ?: return
+        if (duration <= FREE_SNAP_MS) return
+        args[at] = SpringInterpolator
+        args[at - 1] = maxOf(duration, SPRING_MS)
+    }
+
+    /**
+     * A damped spring from 0 to 1: it overshoots by about 5 % and settles, ending exactly on 1.
+     * Gentle on purpose: the apps are laid out again for every step past the target.
+     */
+    private object SpringInterpolator : android.view.animation.Interpolator {
+        private const val DAMPING = 0.7f
+        private const val STIFFNESS = 7.5f
+        private val decay = DAMPING * STIFFNESS
+        private val swing = STIFFNESS * kotlin.math.sqrt(1f - DAMPING * DAMPING)
+        private val end = raw(1f)
+
+        private fun raw(t: Float): Float =
+            1f - kotlin.math.exp(-decay * t) * (kotlin.math.cos(swing * t) + decay / swing * kotlin.math.sin(swing * t))
+
+        override fun getInterpolation(input: Float): Float = if (input >= 1f) 1f else raw(input) / end
     }
 
     // ------------------------------------------------------------------ lock, marks, keep size, peek fling
@@ -722,7 +764,7 @@ internal object DividerStopsHook {
 
     // ------------------------------------------------------------------ Folark's setting
 
-    private fun ask() {
+    internal fun ask() {
         if (asked) return
         val app = catching {
             Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
@@ -745,10 +787,12 @@ internal object DividerStopsHook {
         on = answer.getBoolean(EXTRA_ON, false)
         free = answer.getBoolean(EXTRA_FREE, true)
         lock = answer.getString(EXTRA_LOCK) ?: "off"
-        marks = answer.getBoolean(EXTRA_MARKS, true)
-        haptics = answer.getBoolean(EXTRA_HAPTICS, true)
+        marks = answer.getBoolean(EXTRA_MARKS, false)
+        haptics = answer.getBoolean(EXTRA_HAPTICS, false)
         keep = answer.getBoolean(EXTRA_KEEP, true)
         peekFling = answer.getBoolean(EXTRA_PEEK_FLING, false)
+        spring = answer.getBoolean(EXTRA_SPRING, true)
+        hunOtherSide = answer.getBoolean(EXTRA_HUN_OTHER_SIDE, true)
         log("divider stops: ${if (on) "33/50/67" else "Android's own"}, ${if (free) "stays where let go" else "snaps"} (from the next split)")
     }
 

@@ -72,10 +72,10 @@ private fun GlassPreview(level: Float) {
             .height(120.dp)
             .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(accent, Color(0xFF3B5BDB), Color(0xFF0B1214), Color(0xFFE8590C)))),
+            .background(Brush.linearGradient(listOf(accent, Color(0xFF3B5BDB), PreviewBackdrop, Color(0xFFE8590C)))),
         contentAlignment = Alignment.Center,
     ) {
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(24.dp)
         Box(
             Modifier
                 .fillMaxWidth(0.62f)

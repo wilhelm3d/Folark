@@ -35,4 +35,5 @@ object LauncherIcons {
     @DrawableRes val CheckCircle: Int = R.drawable.ic_check_circle
     @DrawableRes val Home: Int = R.drawable.ic_home
     @DrawableRes val Lock: Int = R.drawable.ic_lock
+    @DrawableRes val SplitScreen: Int = R.drawable.ic_split_screen
 }

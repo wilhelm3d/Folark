@@ -47,6 +47,8 @@ class PopupNotification(
     val open: () -> Unit,
     /** Dismisses it like a swipe in the shade. */
     val dismiss: () -> Unit,
+    /** Opens it in split screen beside the app used last (null: not offered here). */
+    val openBeside: (() -> Unit)? = null,
 )
 
 /**
@@ -108,6 +110,22 @@ internal fun PopupNotificationRow(notification: PopupNotification, onOpened: () 
                     fontSize = 13.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        notification.openBeside?.let { beside ->
+            Box(
+                modifier = Modifier.size(34.dp).clip(CircleShape).clickable {
+                    beside()
+                    onOpened()
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(LauncherIcons.SplitScreen),
+                    contentDescription = stringResource(R.string.popup_notification_beside),
+                    tint = palette.dim,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

@@ -19,6 +19,7 @@
     <string name="folder_add_to_count">%1$d apps</string>
     <string name="folder_add_to_current">Already in this folder</string>
     <string name="folder_editor_edit">Edit folder</string>
+    <string name="folder_editor_done">Done</string>
     <string name="folder_popover_empty">Drag one app onto another to start a folder, or add apps below</string>
     <string name="folder_popover_search">Search apps to add</string>
     <string name="folder_popover_pull">Keep dragging to take it out</string>

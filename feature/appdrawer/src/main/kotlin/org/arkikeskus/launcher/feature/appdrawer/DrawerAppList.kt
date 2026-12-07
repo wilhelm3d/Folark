@@ -61,7 +61,7 @@ import org.arkikeskus.launcher.ui.expressive.LocalExpressivePalette
 @Composable
 internal fun AppListRow(
     app: AppItem,
-    badgeCount: Int,
+    badges: DrawerBadges,
     badgeShowCount: Boolean,
     badgeScale: Float,
     showLabels: Boolean,
@@ -78,6 +78,9 @@ internal fun AppListRow(
     locked: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // The badge is read here, at the icon that draws it, so a notification recomposes this row and
+    // not the list it sits in.
+    val badgeCount = badges.of(app)
     // Where the icon is, read when a long press or drag needs it (not on every scroll frame).
     val placedAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val bounds = { placedAt[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero }
@@ -224,7 +227,7 @@ internal fun AppListRow(
             modifier = Modifier.border(
                 width = if (dropTarget) 3.dp else 2.dp,
                 color = if (rowFocused || dropTarget) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
             ),
         )
         Spacer(modifier = Modifier.width(16.dp))
@@ -291,7 +294,7 @@ internal fun FrequentAppsCard(
     columns: Int,
     // Nullable so the card can be reused where there is no folder drag (it simply takes no drops).
     drag: DrawerFolderDrag? = null,
-    badges: Map<String, Int>,
+    badges: DrawerBadges,
     badgeShowCount: Boolean,
     badgeScale: Float,
     showLabels: Boolean,
@@ -318,29 +321,17 @@ internal fun FrequentAppsCard(
             )
             Row(modifier = Modifier.fillMaxWidth()) {
                 apps.forEach { app ->
-                    // Where the icon is, read when a long press or drag needs it (not on every scroll frame).
-                    val placedAt = remember(app.key) { arrayOfNulls<LayoutCoordinates>(1) }
-                    val bounds = { placedAt[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero }
-                    AppIcon(
-                        appItem = app,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                        showLabel = showLabels,
-                        iconSize = iconSize,
-                        badgeCount = badges[app.badgeKey] ?: 0,
+                    FrequentAppIcon(
+                        app = app,
+                        badges = badges,
                         badgeShowCount = badgeShowCount,
                         badgeScale = badgeScale,
-                        modifier = Modifier
-                            .weight(1f)
-                            .onPlaced {
-                                placedAt[0] = it
-                                // A quick-access icon is an app like any other: it takes a drop.
-                                if (drag != null) drag.appBounds[app.key] = app to it.boundsInRoot()
-                            }
-                            .combinedClickable(
-                                onClick = { onAppClick(app) },
-                                onLongClick = { onAppLongClick(app, bounds()) },
-                            )
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                        showLabels = showLabels,
+                        iconSize = iconSize,
+                        drag = drag,
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 // Keep icons aligned to the leftmost columns when fewer than a full row are used.
@@ -352,10 +343,49 @@ internal fun FrequentAppsCard(
     }
 }
 
+/** One icon of the most used row; its badge count is read here, at the icon that draws it. */
+@Composable
+private fun FrequentAppIcon(
+    app: AppItem,
+    badges: DrawerBadges,
+    badgeShowCount: Boolean,
+    badgeScale: Float,
+    showLabels: Boolean,
+    iconSize: Dp,
+    drag: DrawerFolderDrag?,
+    onAppClick: (AppItem) -> Unit,
+    onAppLongClick: (AppItem, Rect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Where the icon is, read when a long press or drag needs it (not on every scroll frame).
+    val placedAt = remember(app.key) { arrayOfNulls<LayoutCoordinates>(1) }
+    val bounds = { placedAt[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero }
+    AppIcon(
+        appItem = app,
+        labelColor = MaterialTheme.colorScheme.onSurface,
+        showLabel = showLabels,
+        iconSize = iconSize,
+        badgeCount = badges.of(app),
+        badgeShowCount = badgeShowCount,
+        badgeScale = badgeScale,
+        modifier = modifier
+            .onPlaced {
+                placedAt[0] = it
+                // A quick-access icon is an app like any other: it takes a drop.
+                if (drag != null) drag.appBounds[app.key] = app to it.boundsInRoot()
+            }
+            .combinedClickable(
+                onClick = { onAppClick(app) },
+                onLongClick = { onAppLongClick(app, bounds()) },
+            )
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+    )
+}
+
 /** The drawer app-grid cell, shared by the idle and searching layouts. */
 internal fun LazyGridScope.appCells(
     apps: List<AppItem>,
-    badges: Map<String, Int>,
+    badges: DrawerBadges,
     badgeShowCount: Boolean,
     badgeScale: Float,
     showLabels: Boolean,
@@ -373,6 +403,8 @@ internal fun LazyGridScope.appCells(
     locked: Boolean,
 ) {
     items(items = apps, key = { it.key }, contentType = { "app" }) { app ->
+        // Read at this cell's icon: a notification recomposes the cells on screen, not the grid.
+        val badgeCount = badges.of(app)
         // Where the icon is, read when a long press or drag needs it (not on every scroll frame).
         val placedAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val bounds = { placedAt[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero }
@@ -389,7 +421,7 @@ internal fun LazyGridScope.appCells(
             labelColor = MaterialTheme.colorScheme.onSurface,
             showLabel = showLabels,
             iconSize = iconSize,
-            badgeCount = badges[app.badgeKey] ?: 0,
+            badgeCount = badgeCount,
             badgeShowCount = badgeShowCount,
             badgeScale = badgeScale,
             modifier = Modifier
@@ -397,7 +429,7 @@ internal fun LazyGridScope.appCells(
                 .border(
                     width = if (dropTarget) 3.dp else 2.dp,
                     color = if (cellFocused || dropTarget) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                 )
                 .onPlaced {
                     placedAt[0] = it

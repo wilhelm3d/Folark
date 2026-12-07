@@ -109,7 +109,7 @@ class StoredChoicesTest {
         FolderAnimation.entries.toList() to listOf("sheet", "zoom", "fade", "none"),
         FolderPreview.entries.toList() to listOf("grid2", "grid3", "cover"),
         FolderShape.entries.toList() to listOf("icon", "squircle", "circle", "square"),
-        FolderTheme.entries.toList() to listOf("glass", "dark", "light", "accent"),
+        FolderTheme.entries.toList() to listOf("glass", "dark", "light", "accent", "icons"),
         FontChoice.entries.toList() to listOf(
             "default", "ndot", "ntype", "space_grotesk", "serif", "monospace", "condensed", "light", "medium", "casual",
             "smallcaps", "cursive", "moto_rookery", "moto_work_sans", "moto_exo2", "moto_roboto_slab", "same",

@@ -335,6 +335,8 @@ class SettingsViewModel @Inject constructor(
     fun setRecentsSpeakerBadge(value: Boolean) = update { repository.setRecentsSpeakerBadge(value) }
     fun setHapticsStrength(value: HapticsStrength) = update { repository.setHapticsStrength(value) }
     fun setHapticsDrag(value: Boolean) = update { repository.setHapticsDrag(value) }
+    fun setHapticsSnap(value: Boolean) = update { repository.setHapticsSnap(value) }
+    fun setHapticsConfirm(value: Boolean) = update { repository.setHapticsConfirm(value) }
     fun setHapticsRecents(value: Boolean) = update { repository.setHapticsRecents(value) }
     fun setHapticsClose(value: Boolean) = update { repository.setHapticsClose(value) }
     fun setHapticsSplit(value: Boolean) = update { repository.setHapticsSplit(value) }
@@ -356,6 +358,9 @@ class SettingsViewModel @Inject constructor(
     fun setTaskbarMultiDots(value: Boolean) = update { repository.setTaskbarMultiDots(value) }
     fun setRecentsEnterAnimation(value: RecentsEnter) = editRecentsCover.let { cover -> update { repository.setRecentsEnterAnimation(value, cover = cover) } }
     fun setRecentsSelectAnimation(value: RecentsSelect) = editRecentsCover.let { cover -> update { repository.setRecentsSelectAnimation(value, cover = cover) } }
+    fun setGestureHomeAnimation(value: org.arkikeskus.launcher.model.GestureHomeAnim) = update { repository.setGestureHomeAnimation(value) }
+    fun setGestureRecentsAnimation(value: org.arkikeskus.launcher.model.GestureRecentsAnim) = update { repository.setGestureRecentsAnimation(value) }
+    fun setGestureBackAnimation(value: org.arkikeskus.launcher.model.GestureBackAnim) = update { repository.setGestureBackAnimation(value) }
     fun setRecentsAnimationSpeed(value: Float) = editRecentsCover.let { cover -> update { repository.setRecentsAnimationSpeed(value, cover = cover) } }
     fun setRootEnabled(value: Boolean) = update { repository.setRootEnabled(value) }
     fun setRecentsTheme(value: RecentsTheme) = editRecentsCover.let { cover -> update { repository.setRecentsTheme(value, cover = cover) } }
@@ -431,9 +436,15 @@ class SettingsViewModel @Inject constructor(
     fun setSplitRatioMenu(value: Boolean) = update { repository.setSplitRatioMenu(value) }
     fun setSplitOpenWith(value: Boolean) = update { repository.setSplitOpenWith(value) }
     fun setNotificationSplit(value: Boolean) = update { repository.setNotificationSplit(value) }
+    fun setShareBeside(value: Boolean) = update { repository.setShareBeside(value) }
+    fun setDividerSpring(value: Boolean) = update { repository.setDividerSpring(value) }
+    fun setHunOtherSide(value: Boolean) = update { repository.setHunOtherSide(value) }
+    fun setLiveMediaCards(value: Boolean) = update { repository.setLiveMediaCards(value) }
     fun setSystemBarPadding(value: Boolean) = update { repository.setSystemBarPadding(value) }
     fun setSystemBarPaddingInner(value: Int) = update { repository.setSystemBarPaddingInner(value) }
     fun setSystemBarPaddingCover(value: Int) = update { repository.setSystemBarPaddingCover(value) }
+    fun setShadeHeight(value: Int) = update { repository.setShadeHeight(value) }
+    fun setShadeBesideDock(value: Boolean) = update { repository.setShadeBesideDock(value) }
     fun setTaskbarCoverBar(value: Boolean) = update { repository.setTaskbarCoverBar(value) }
     fun setTaskbarCoverCount(value: Int) = update { repository.setTaskbarCoverCount(value) }
     fun setAspectRatioMenu(value: Boolean) = update { repository.setAspectRatioMenu(value) }

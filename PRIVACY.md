@@ -20,6 +20,12 @@ public, so every claim here can be verified:
   the app talks to the internet.
 - The app has no user accounts and never sends usage data, analytics or
   advertising identifiers to the developer or to any third party.
+- "Text" in a Recents card's menu reads the text on that card's picture with
+  Google's ML Kit text recognition, entirely on the device: the recognition
+  model ships inside the app, nothing is downloaded, and neither the picture
+  nor the text leaves the phone. ML Kit's own usage statistics would normally
+  go to Google; the app removes the component that sends them, so they are
+  never sent.
 - Since v0.7.12 the app contains no self-updater and no Google Drive backup:
   updates come from the app store of your choice (or GitHub), and backups are
   local files you export yourself.

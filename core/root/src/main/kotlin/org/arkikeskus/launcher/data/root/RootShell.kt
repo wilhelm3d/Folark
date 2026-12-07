@@ -87,29 +87,42 @@ object RootShell {
         Thread(r, "folark-root-idle").apply { isDaemon = true }
     }
 
-    /** One `su` shell and the commands queued for it, one at a time. */
+    /**
+     * One `su` shell and the commands queued for it, one at a time. [runLock] serialises commands;
+     * [lock] guards only the session field, so [close] (the idle timer, `enabled = false`, a trim)
+     * never waits behind a slow command: it ends the shell, and with it the command.
+     */
     private class Lane {
+        private val runLock = Any()
         private val lock = Any()
         private var session: Session? = null
         private var idleClose: ScheduledFuture<*>? = null
 
-        fun run(command: String, timeoutMs: Long): ByteArray? = synchronized(lock) {
-            val shell = session ?: Session.start()?.also { session = it } ?: return null
+        fun run(command: String, timeoutMs: Long): ByteArray? = synchronized(runLock) {
+            // Cancelled before the command, not after: the idle timer must not fire mid-command.
+            synchronized(lock) { idleClose?.cancel(false) }
+            val shell = synchronized(lock) { session ?: Session.start()?.also { session = it } }
+                ?: return null
             val result = shell.exec(command, timeoutMs)
-            if (!shell.alive) {
-                shell.destroy()
-                session = null
+            synchronized(lock) {
+                if (!shell.alive && session === shell) {
+                    shell.destroy()
+                    session = null
+                }
+                idleClose?.cancel(false)
+                idleClose = timer.schedule({ close() }, IDLE_CLOSE_MS, TimeUnit.MILLISECONDS)
             }
-            idleClose?.cancel(false)
-            idleClose = timer.schedule({ close() }, IDLE_CLOSE_MS, TimeUnit.MILLISECONDS)
             result
         }
 
         fun close() {
-            synchronized(lock) {
-                session?.destroy()
-                session = null
+            val shell = synchronized(lock) {
+                idleClose?.cancel(false)
+                idleClose = null
+                session.also { session = null }
             }
+            // Outside the lock: a command still running in the shell fails on the closed pipe.
+            shell?.destroy()
         }
     }
 
@@ -182,15 +195,18 @@ object RootShell {
                             // The output, without the blank line echoed before the marker.
                             val out = if (code == 0) bytes.copyOfRange(0, at) else null
                             buffer.reset()
+                            buffer.shrinkIfGrown()
                             return out
                         }
                     }
                     if (!alive) return null
                     val left = deadline - System.currentTimeMillis()
-                    if (left <= 0) {
-                        alive = false
-                        return null
-                    }
+                                            if (left <= 0) {
+                            alive = false
+                            buffer.reset()
+                            buffer.shrinkIfGrown()
+                            return null
+                        }
                     signal.wait(left)
                 }
             }
@@ -259,6 +275,14 @@ object RootShell {
     /** The shell's output so far; [raw] is the live array (valid up to [size]), not a copy. */
     private class Output : ByteArrayOutputStream(64 * 1024) {
         fun raw(): ByteArray = buf
+
+        /**
+         * Gives back the array a screenshot-sized output grew, so the lane does not keep it for
+         * the life of the process. Safe between commands: [raw] is only read while one runs.
+         */
+        fun shrinkIfGrown() {
+            if (buf.size > SHRINK_ABOVE) buf = ByteArray(64 * 1024)
+        }
     }
 
     private object NullOutput : OutputStream() {
@@ -266,6 +290,8 @@ object RootShell {
         override fun write(b: ByteArray, off: Int, len: Int) = Unit
     }
 
+    /** Output buffers above this are one command's (a screenshot), not the next one's. */
+    private const val SHRINK_ABOVE = 4 * 1024 * 1024
     private const val RECHECK_MS = 60_000L
     private const val CHECK_TIMEOUT_MS = 8_000L
     private const val PROMPT_TIMEOUT_MS = 60_000L

@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.arkikeskus.launcher.model.GestureBackAnim
+import org.arkikeskus.launcher.model.GestureHomeAnim
+import org.arkikeskus.launcher.model.GestureRecentsAnim
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.PressEffect
 import org.arkikeskus.launcher.model.RecentsEnter
@@ -83,6 +86,27 @@ internal fun RecentsMotionRows(s: LauncherSettings, viewModel: SettingsViewModel
         onSelect = viewModel::setRecentsSelectAnimation,
     )
     ExpressiveRowDivider()
+    GestureLookPicker(
+        title = stringResource(R.string.settings_gesture_anim_home),
+        labels = GESTURE_HOME_LABELS,
+        selected = s.recents.gestureHome,
+        onSelect = viewModel::setGestureHomeAnimation,
+    )
+    ExpressiveRowDivider()
+    GestureLookPicker(
+        title = stringResource(R.string.settings_gesture_anim_recents),
+        labels = GESTURE_RECENTS_LABELS,
+        selected = s.recents.gestureRecents,
+        onSelect = viewModel::setGestureRecentsAnimation,
+    )
+    ExpressiveRowDivider()
+    GestureLookPicker(
+        title = stringResource(R.string.settings_gesture_anim_back),
+        labels = GESTURE_BACK_LABELS,
+        selected = s.recents.gestureBack,
+        onSelect = viewModel::setGestureBackAnimation,
+    )
+    ExpressiveRowDivider()
     ExpressiveSliderRow(
         title = stringResource(R.string.settings_recents_anim_speed),
         value = s.recents.animationSpeed,
@@ -114,6 +138,45 @@ internal fun RecentsMotionRows(s: LauncherSettings, viewModel: SettingsViewModel
     )
 }
 
+private val GESTURE_HOME_LABELS = listOf(
+    GestureHomeAnim.SHRINK to R.string.settings_gesture_anim_shrink,
+    GestureHomeAnim.FLY_UP to R.string.settings_gesture_anim_fly_up,
+    GestureHomeAnim.DISSOLVE to R.string.settings_gesture_anim_dissolve,
+    GestureHomeAnim.TOSS to R.string.settings_gesture_anim_toss,
+    GestureHomeAnim.CURTAIN to R.string.settings_gesture_anim_curtain,
+    GestureHomeAnim.SLIDE to R.string.settings_gesture_anim_slide,
+    GestureHomeAnim.SPIRAL to R.string.settings_gesture_anim_spiral,
+    GestureHomeAnim.FULL_SLIDE to R.string.settings_gesture_anim_full_slide,
+    GestureHomeAnim.FULL_FADE to R.string.settings_gesture_anim_full_fade,
+    GestureHomeAnim.FULL_WIPE to R.string.settings_gesture_anim_full_wipe,
+)
+
+private val GESTURE_RECENTS_LABELS = listOf(
+    GestureRecentsAnim.CARD to R.string.settings_gesture_anim_card,
+    GestureRecentsAnim.TILT to R.string.settings_gesture_anim_tilt,
+    GestureRecentsAnim.SWING to R.string.settings_gesture_anim_swing,
+    GestureRecentsAnim.GLIDE to R.string.settings_gesture_anim_glide,
+    GestureRecentsAnim.PULSE to R.string.settings_gesture_anim_pulse,
+    GestureRecentsAnim.SQUEEZE to R.string.settings_gesture_anim_squeeze,
+    GestureRecentsAnim.SINK to R.string.settings_gesture_anim_sink,
+    GestureRecentsAnim.FULL_SLIDE to R.string.settings_gesture_anim_full_slide,
+    GestureRecentsAnim.FULL_FADE to R.string.settings_gesture_anim_full_fade,
+    GestureRecentsAnim.FULL_WIPE to R.string.settings_gesture_anim_full_wipe,
+)
+
+private val GESTURE_BACK_LABELS = listOf(
+    GestureBackAnim.SPRING to R.string.settings_gesture_anim_spring,
+    GestureBackAnim.SMOOTH to R.string.settings_gesture_anim_smooth,
+    GestureBackAnim.OVERSHOOT to R.string.settings_gesture_anim_overshoot,
+    GestureBackAnim.BOUNCE to R.string.settings_gesture_anim_bounce,
+    GestureBackAnim.FADE to R.string.settings_gesture_anim_fade,
+    GestureBackAnim.POP to R.string.settings_gesture_anim_pop,
+    GestureBackAnim.INSTANT to R.string.settings_gesture_anim_instant,
+    GestureBackAnim.FULL_SLIDE to R.string.settings_gesture_anim_full_slide_in,
+    GestureBackAnim.FULL_FADE to R.string.settings_gesture_anim_full_fade_in,
+    GestureBackAnim.FULL_WIPE to R.string.settings_gesture_anim_full_wipe_in,
+)
+
 private val PRESS_LABELS = listOf(
     PressEffect.SHRINK to R.string.settings_recents_press_shrink,
     PressEffect.BOUNCE to R.string.settings_recents_press_bounce,
@@ -134,7 +197,7 @@ internal fun PressPreview(effect: PressEffect, speed: Float) {
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF0B1214)).padding(16.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(PreviewBackdrop).padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             ) {
                 listOf(R.string.settings_recents_press_sample_split, R.string.settings_recents_press_sample_popup, R.string.settings_recents_press_sample_close)
@@ -165,7 +228,7 @@ internal fun RecentsMotionPreview(enter: RecentsEnter, select: RecentsSelect, sp
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF0B1214))
+                .background(PreviewBackdrop)
                 .padding(14.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -177,7 +240,7 @@ internal fun RecentsMotionPreview(enter: RecentsEnter, select: RecentsSelect, sp
                             .height(112.dp)
                             .recentsEnter(enter, i, columns = 4, speed = speed, playKey = play)
                             .recentsSelect(select, slot >= 0, slot, picked.size, accent, 14.dp, speed)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF131D20))
                             .clickable {
                                 if (slot >= 0) picked.remove(i) else if (picked.size < 4) picked.add(i)
@@ -187,9 +250,9 @@ internal fun RecentsMotionPreview(enter: RecentsEnter, select: RecentsSelect, sp
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(Modifier.size(14.dp).clip(CircleShape).background(accent.copy(alpha = 0.7f)))
-                            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f)))
+                            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.25f)))
                         }
-                        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(9.dp)).background(tint))
+                        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(tint))
                     }
                 }
             }
@@ -207,5 +270,34 @@ internal fun RecentsMotionPreview(enter: RecentsEnter, select: RecentsSelect, sp
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) { Text(stringResource(R.string.settings_recents_anim_replay), color = Color.White, fontSize = 13.sp) }
         }
+    }
+}
+
+/**
+ * A gesture-animation choice in two groups, so ten options never read as one long block: the
+ * effects on the app's window first, then (under their own heading) the whole-screen ones. One
+ * value for both; only the group holding it shows it picked.
+ */
+@Composable
+private fun <T : Enum<T>> GestureLookPicker(title: String, labels: List<Pair<T, Int>>, selected: T, onSelect: (T) -> Unit) {
+    val (whole, window) = labels.partition { it.first.name.startsWith("FULL_") }
+    ExpressiveSegmentedControl(
+        title = title,
+        options = window.map { (key, label) -> key to stringResource(label) },
+        selected = selected,
+        onSelect = onSelect,
+    )
+    if (whole.isNotEmpty()) {
+        Text(
+            stringResource(R.string.settings_gesture_anim_group_full),
+            color = LocalExpressivePalette.current.dim,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        )
+        ExpressiveSegmentedControl(
+            options = whole.map { (key, label) -> key to stringResource(label) },
+            selected = selected,
+            onSelect = onSelect,
+        )
     }
 }

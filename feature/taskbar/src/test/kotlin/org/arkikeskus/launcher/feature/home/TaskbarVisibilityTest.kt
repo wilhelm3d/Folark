@@ -29,6 +29,13 @@ class TaskbarVisibilityTest {
         assertEquals(Mode.NONE, mode(onHome.copy(hasContent = false)))
     }
 
+    @Test fun desktopModeStandsDown() {
+        assertFalse(TaskbarVisibility.active(onHome.copy(desktopMode = true)))
+        assertEquals(Mode.NONE, mode(onHome.copy(desktopMode = true)))
+        assertFalse(TaskbarVisibility.active(overApp.copy(desktopMode = true)))
+        assertEquals(Mode.NONE, mode(overApp.copy(desktopMode = true)))
+    }
+
     @Test fun home() {
         assertEquals(Mode.BAR_FIXED, mode(onHome))
         assertEquals(Mode.NONE, mode(onHome.copy(onHome = false)))

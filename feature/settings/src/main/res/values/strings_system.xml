@@ -95,6 +95,8 @@
     <string name="settings_restart_systemui_confirm">The status bar, navigation and split screen go away for a few seconds and come back. Apps keep running.</string>
     <string name="settings_restart_systemui_go">Restart</string>
     <string name="settings_restart_systemui_failed">Couldn\'t restart System UI: root isn\'t available to Folark</string>
+    <string name="settings_module_outdated">System UI runs an older Folark module</string>
+    <string name="settings_module_outdated_desc">Folark was updated, but System UI still uses the module from before (split screen, divider, status bar, unlock). Tap to restart System UI and load the new one. Uses root</string>
     <string name="settings_support">Support &amp; diagnostics</string>
     <string name="settings_support_desc">Everything Folark knows about its own health: the Vector module status, the crash log, the module log and the screenshot check — one page for a bug report</string>
     <string name="settings_support_status">Module status</string>
@@ -121,4 +123,8 @@
     <string name="settings_system_bar_padding_desc">Keeps more room at the left and right ends of Android\'s status bar, away from the inner screen\'s punch-hole camera and the rounded corners. Only ever widens the room Android leaves. Needs Folark\'s Vector module in System UI</string>
     <string name="settings_system_bar_padding_inner">Inner screen margin (dp)</string>
     <string name="settings_system_bar_padding_cover">Cover screen margin (dp)</string>
+    <string name="settings_shade_height">Height of notifications and quick settings</string>
+    <string name="settings_shade_height_desc">How much of the inner screen Android\'s notification and quick settings screens take, so they end above the dock (100 percent: Android\'s own). Needs Folark\'s Vector module in System UI and a System UI restart</string>
+    <string name="settings_shade_beside_dock">Quick settings buttons beside the dock</string>
+    <string name="settings_shade_beside_dock_desc">While notifications and quick settings are open on the inner screen, the profile, settings and power buttons sit left of the dock, on one bar with it (needs Folark\'s Vector module in System UI and a System UI restart)</string>
 </resources>

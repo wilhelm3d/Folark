@@ -56,18 +56,50 @@ object ShellSplit {
             return RootShell.run("dumpsys activity " + args.joinToString(" "))
         }
         return catching {
-            // A file of its own per read: reads run on several threads at once.
-            val file = File.createTempFile("shell_split_", ".txt", context.cacheDir)
-            try {
-                val ok = ParcelFileDescriptor.open(
-                    file,
-                    ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE,
-                ).use { fd -> Debug.dumpService("activity", fd.fileDescriptor, args) }
-                if (ok) file.readText() else null
-            } finally {
-                file.delete()
-            }
+            dumpThroughPipe(args) ?: dumpThroughTempFile(context, args)
         }.getOrNull()
+    }
+
+    private fun dumpThroughPipe(args: Array<String>): String? {
+        val pipe = ParcelFileDescriptor.createPipe()
+        val readFd = pipe[0]
+        val writeFd = pipe[1]
+        return try {
+            val readerFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                ParcelFileDescriptor.AutoCloseInputStream(readFd).bufferedReader(Charsets.UTF_8).use {
+                    it.readText()
+                }
+            }
+            val ok = try {
+                writeFd.use { fd ->
+                    Debug.dumpService("activity", fd.fileDescriptor, args)
+                }
+            } catch (t: Throwable) {
+                false
+            }
+            if (ok) {
+                readerFuture.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            } else {
+                readerFuture.cancel(true)
+                null
+            }
+        } finally {
+            catching { readFd.close() }
+            catching { writeFd.close() }
+        }
+    }
+
+    private fun dumpThroughTempFile(context: Context, args: Array<String>): String? {
+        val file = File.createTempFile("shell_split_", ".txt", context.cacheDir)
+        return try {
+            val ok = ParcelFileDescriptor.open(
+                file,
+                ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE,
+            ).use { fd -> Debug.dumpService("activity", fd.fileDescriptor, args) }
+            if (ok) file.readText() else null
+        } finally {
+            file.delete()
+        }
     }
 
     /** One read of what is open (null when Android wouldn't say). Always reads anew. */

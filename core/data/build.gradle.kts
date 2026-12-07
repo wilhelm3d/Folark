@@ -23,6 +23,8 @@ ksp {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:root"))
+    // Hidden Android classes (TaskStackListener) at compile time only; the real ones are on the device.
+    compileOnly(files("$rootDir/app/libs/hidden-api-stub.jar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.core)

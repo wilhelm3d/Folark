@@ -41,7 +41,7 @@ internal fun DrawerSearchField(
     colors: DrawerColors,
     style: DrawerStyleSpec,
 ) {
-    val container = if (style.searchOutlined) Color.Transparent else colors.field
+    val container = if (style.searchOutlined) Color.Transparent else colors.content.copy(alpha = if (colors.glass) 0.14f else 0.10f)
     TextField(
         value = query,
         onValueChange = onQueryChange,
@@ -83,6 +83,14 @@ internal fun DrawerSearchField(
             .then(
                 if (style.searchOutlined) {
                     Modifier.border(1.dp, colors.contentDim.copy(alpha = 0.6f), style.searchShape)
+                } else if (colors.glass) {
+                    Modifier.border(
+                        1.dp,
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(colors.content.copy(alpha = 0.18f), colors.content.copy(alpha = 0.04f))
+                        ),
+                        style.searchShape,
+                    )
                 } else {
                     Modifier
                 },
@@ -159,7 +167,7 @@ internal fun webSearchUrl(engine: SearchEngine, query: String): String? {
 internal fun CalcResultCard(calc: SearchResult.Calculation, onCopy: () -> Unit) {
     val p = LocalExpressivePalette.current
     ExpressiveCard(onClick = onCopy) {
-        Text("${calc.expression} = ", color = p.dim, fontSize = 18.sp)
+        Text("${calc.expression} = ", color = p.dim, fontSize = 20.sp)
         Text(calc.result, color = LocalAccent.current, fontSize = 22.sp,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }

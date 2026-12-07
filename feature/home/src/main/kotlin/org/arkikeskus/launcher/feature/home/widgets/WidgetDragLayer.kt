@@ -50,6 +50,7 @@ internal fun BuiltinWidget(type: String, modifier: Modifier = Modifier) {
         HomeItemEntity.BUILTIN_NOTE -> NoteWidget(modifier)
         HomeItemEntity.BUILTIN_CLIPBOARD -> ClipboardWidget(modifier)
         HomeItemEntity.BUILTIN_MIXER -> MediaMixerWidget(modifier)
+        HomeItemEntity.BUILTIN_RECENTS -> RecentsWidget(modifier)
         HomeItemEntity.BUILTIN_WEATHER_DAY, HomeItemEntity.BUILTIN_WEATHER_BIG -> WeatherDayWidget(modifier)
         else -> SmartspaceWidget(modifier)
     }

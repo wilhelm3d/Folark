@@ -1,0 +1,4 @@
+# Built files: the APKs are produced at build time (WP4: :magisk:zip), never committed.
+*.apk
+*.zip
+build/

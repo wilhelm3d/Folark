@@ -31,6 +31,8 @@ suspend fun SettingsRepository.setAppFontSizeScale(value: Float, st: ScreenType)
 suspend fun SettingsRepository.setSettingsStyle(value: SettingsStyle) = edit { it[Keys.SETTINGS_STYLE] = value.stored }
 suspend fun SettingsRepository.setHapticsStrength(value: HapticsStrength) = edit { it[Keys.HAPTICS_STRENGTH] = value.stored }
 suspend fun SettingsRepository.setHapticsDrag(value: Boolean) = edit { it[Keys.HAPTICS_DRAG] = value }
+suspend fun SettingsRepository.setHapticsSnap(value: Boolean) = edit { it[Keys.HAPTICS_SNAP] = value }
+suspend fun SettingsRepository.setHapticsConfirm(value: Boolean) = edit { it[Keys.HAPTICS_CONFIRM] = value }
 suspend fun SettingsRepository.setHapticsRecents(value: Boolean) = edit { it[Keys.HAPTICS_RECENTS] = value }
 suspend fun SettingsRepository.setHapticsClose(value: Boolean) = edit { it[Keys.HAPTICS_CLOSE] = value }
 suspend fun SettingsRepository.setHapticsSplit(value: Boolean) = edit { it[Keys.HAPTICS_SPLIT] = value }
@@ -45,6 +47,8 @@ suspend fun SettingsRepository.setSystemBarPaddingInner(value: Int) = edit {
 suspend fun SettingsRepository.setSystemBarPaddingCover(value: Int) = edit {
     it[Keys.SYSTEM_BAR_PADDING_COVER] = value.coerceIn(LauncherSettings.MIN_SYSTEM_PADDING, LauncherSettings.MAX_SYSTEM_PADDING)
 }
+suspend fun SettingsRepository.setShadeHeight(value: Int) = edit { it[Keys.SHADE_HEIGHT] = value.coerceIn(60, 100) }
+suspend fun SettingsRepository.setShadeBesideDock(value: Boolean) = edit { it[Keys.SHADE_BESIDE_DOCK] = value }
 suspend fun SettingsRepository.setUnlockTransition(value: Boolean) = edit { it[Keys.UNLOCK_TRANSITION] = value }
 suspend fun SettingsRepository.setUnlockSystemHook(value: Boolean) = edit { it[Keys.UNLOCK_SYSTEM_HOOK] = value }
 suspend fun SettingsRepository.setUnlockStyle(value: UnlockStyle) = edit { it[Keys.UNLOCK_STYLE] = value.stored }

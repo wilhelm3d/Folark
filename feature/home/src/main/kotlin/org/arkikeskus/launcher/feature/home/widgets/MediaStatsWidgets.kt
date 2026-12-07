@@ -322,6 +322,7 @@ private fun MediaButton(icon: Int, description: Int, tint: Color, size: Dp, onCl
 internal fun DeviceStatsWidget(modifier: Modifier = Modifier, viewModel: FolarkWidgetsViewModel = hiltViewModel()) {
     val widgets by viewModel.widgets.collectAsStateWithLifecycle()
     val battery by viewModel.battery.collectAsStateWithLifecycle()
+    val anfoCharge by viewModel.anfoCharge.collectAsStateWithLifecycle()
     val stats by viewModel.deviceStats.collectAsStateWithLifecycle()
     val launcherColors = LocalLauncherColors.current
     val accent = MaterialTheme.colorScheme.primary
@@ -338,6 +339,21 @@ internal fun DeviceStatsWidget(modifier: Modifier = Modifier, viewModel: FolarkW
                         launcherColors.batteryColor(it.percent), R.drawable.ic_stat_battery,
                         // Charging: the estimated time to full from the recent charge rate.
                         sub = it.fullInMinutes?.let { m -> fullInText(context, m) },
+                    ),
+                )
+            }
+            // Anfo PowerLab's charging profile, when Anfo is installed: full ring while one is on, a tap switches.
+            anfoCharge?.let { charge ->
+                val on = charge.profile != AnfoChargeApi.NONE
+                add(
+                    StatGaugeData(
+                        stringResource(R.string.charge_profile_name),
+                        if (on) 1f else 0f,
+                        if (charge.status == AnfoChargeApi.STATUS_PAUSED_HEAT) launcherColors.batteryColor(10) else accent,
+                        R.drawable.ic_status_charging,
+                        sub = chargeStatusText(context, charge),
+                        value = stringResource(chargeProfileLabel(charge.profile)),
+                        onClick = viewModel::cycleAnfoCharge,
                     ),
                 )
             }
@@ -384,7 +400,11 @@ internal fun DeviceStatsWidget(modifier: Modifier = Modifier, viewModel: FolarkW
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 gauges.forEach { gauge ->
-                    StatGauge(gauge, ink, diameter, showLabels, showNames)
+                    val tap = gauge.onClick
+                    StatGauge(
+                        gauge, ink, diameter, showLabels, showNames,
+                        modifier = if (tap != null) Modifier.clickable(role = Role.Button, onClick = tap) else Modifier,
+                    )
                 }
                 if (needsBluetoothPermission) {
                     // Laid out like the rings beside it: an empty ring, "Allow" where the percentage goes.
@@ -418,7 +438,25 @@ private data class StatGaugeData(
     val icon: Int,
     val sub: String? = null,
     val value: String? = null,
+    val onClick: (() -> Unit)? = null,
 )
+
+/** The short name of an Anfo charging profile, for the ring's value line. */
+private fun chargeProfileLabel(profile: Int): Int = when (profile) {
+    AnfoChargeApi.FAST -> R.string.charge_profile_fast
+    AnfoChargeApi.CARE -> R.string.charge_profile_care
+    AnfoChargeApi.MORNING -> R.string.charge_profile_morning
+    else -> R.string.charge_profile_off
+}
+
+/** How Anfo's profile is doing, under the ring: "1000 mA", "Paused at limit", "Needs root", or null. */
+private fun chargeStatusText(context: android.content.Context, charge: AnfoCharge): String? = when (charge.status) {
+    AnfoChargeApi.STATUS_PAUSED_LIMIT -> context.getString(R.string.charge_status_paused_limit)
+    AnfoChargeApi.STATUS_PAUSED_HEAT -> context.getString(R.string.charge_status_paused_heat)
+    AnfoChargeApi.STATUS_NEEDS_ROOT -> context.getString(R.string.charge_status_needs_root)
+    AnfoChargeApi.STATUS_ON -> charge.currentMa?.let { context.getString(R.string.charge_status_ma, it) }
+    else -> null
+}
 
 /** "Full in 42 min", or over an hour "Full in 1 h 05 min". */
 private fun fullInText(context: android.content.Context, minutes: Int): String =

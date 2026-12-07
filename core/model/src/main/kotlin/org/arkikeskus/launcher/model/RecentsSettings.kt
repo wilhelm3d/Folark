@@ -62,6 +62,11 @@ data class RecentsSettings(
     val enterAnimation: RecentsEnter = RecentsEnter.RISE,
     val selectAnimation: RecentsSelect = RecentsSelect.POP,
     val animationSpeed: Float = 1f,
+    /** The app's window during the system gestures (while Folark is Android's Recents): going
+     *  home, becoming Recents, and coming back into the app; played at [animationSpeed]. */
+    val gestureHome: GestureHomeAnim = GestureHomeAnim.SHRINK,
+    val gestureRecents: GestureRecentsAnim = GestureRecentsAnim.CARD,
+    val gestureBack: GestureBackAnim = GestureBackAnim.SMOOTH,
     /** How Recents' buttons (and its menu) answer a press: one of [PressEffect]. */
     val pressAnimation: PressEffect = PressEffect.SHRINK,
     /** Recents look: one of [RecentsTheme]; Liquid Glass on top of any of them (how much the
@@ -133,9 +138,9 @@ data class RecentsSettings(
     /** Divider lock: one of [DividerLock] (which splits' dividers can't be dragged). */
     val dividerLock: DividerLock = DividerLock.OFF,
     /** Faint marks at ⅓, ½, ⅔ while the divider is dragged, and a let-go near one lands on it. */
-    val dividerMarks: Boolean = true,
+    val dividerMarks: Boolean = false,
     /** A haptic tick when the dragged divider passes ⅓, ½ or ⅔. */
-    val dividerHaptics: Boolean = true,
+    val dividerHaptics: Boolean = false,
     /** A split keeps its own sizes when the phone turns or folds (Motorola resets them). */
     val keepSplitSize: Boolean = true,
     /** Each set of apps opens again at the sizes it had last time. */
@@ -152,6 +157,14 @@ data class RecentsSettings(
     val openWith: Boolean = false,
     /** Long-press a notification (Folark's widgets, the taskbar) to open it beside the last app. */
     val notificationSplit: Boolean = true,
+    /** "Open beside" in Android's share sheet: what is shared opens in an app beside the app it came from. */
+    val shareBeside: Boolean = true,
+    /** Folark's own divider moves (sizes, the ⅓ / ⅔ stops) settle with a small spring (needs the module). */
+    val dividerSpring: Boolean = true,
+    /** Pop-up notifications show over the half of a split that is not in use (needs the module; inner screen). */
+    val hunOtherSide: Boolean = true,
+    /** Cards of apps playing media show what plays, live: cover, title and progress. */
+    val liveMediaCards: Boolean = true,
 )
 
 /** Which splits keep their divider where it was put. */

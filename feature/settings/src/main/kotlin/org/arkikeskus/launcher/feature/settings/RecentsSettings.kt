@@ -144,6 +144,11 @@ internal fun RecentsSection(s: LauncherSettings, viewModel: SettingsViewModel) {
                 description = stringResource(descRes),
                 onClick = { },
             )
+            // After a Folark update System UI keeps the old module until it restarts: say so here.
+            if (remember { ModulePrefs.systemUiOutdated(context) }) {
+                ExpressiveRowDivider()
+                RestartSystemUiRow(onlyWhenOutdated = true)
+            }
         }
         ExpressiveRowDivider()
         ExpressiveSwitchRow(
@@ -294,6 +299,13 @@ private fun RecentsMoreCards(s: LauncherSettings, viewModel: SettingsViewModel, 
             subtitle = stringResource(R.string.settings_recents_speaker_badge_desc),
             checked = s.recents.speakerBadge,
             onCheckedChange = viewModel::setRecentsSpeakerBadge,
+        )
+        ExpressiveRowDivider()
+        ExpressiveSwitchRow(
+            title = stringResource(R.string.settings_recents_live_media),
+            subtitle = stringResource(R.string.settings_recents_live_media_desc),
+            checked = s.recents.liveMediaCards,
+            onCheckedChange = viewModel::setLiveMediaCards,
         )
         ExpressiveRowDivider()
         ExpressiveSwitchRow(

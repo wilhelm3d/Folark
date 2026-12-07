@@ -1,10 +1,7 @@
 package org.arkikeskus.launcher.recents
 
 import android.app.ActivityManager
-import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -22,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +35,7 @@ import org.arkikeskus.launcher.data.di.ApplicationScope
 import org.arkikeskus.launcher.data.root.RootShell
 import org.arkikeskus.launcher.data.root.RootTasks
 import org.arkikeskus.launcher.data.root.ShellSafe
+import org.arkikeskus.launcher.data.root.TaskPictures
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.AppPair
 import org.arkikeskus.launcher.model.LauncherSettings
@@ -50,6 +49,7 @@ import org.arkikeskus.launcher.data.SplitSizes
 import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.data.setRecentsPinned
 import org.arkikeskus.launcher.data.setTaskbarPairs
+import org.arkikeskus.launcher.R
 
 /** One card in Folark's Recents: an open app, or the apps sharing a split screen. */
 data class RecentsCard(
@@ -67,6 +67,13 @@ data class RecentsCard(
 }
 
 internal fun pinKey(task: OpenTask): String = "${task.packageName}/${task.userId}"
+
+/** What the apps on the cards allow: picture-in-picture, several windows ([known]: packages read). */
+data class RecentsWindowing(
+    val known: Set<String> = emptySet(),
+    val pip: Set<String> = emptySet(),
+    val twice: Set<String> = emptySet(),
+)
 
 data class RecentsState(
     val loading: Boolean = true,
@@ -95,39 +102,26 @@ class RecentsViewModel @Inject constructor(
     val mutedApps: StateFlow<Set<String>> = settingsRepository.mutedApps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** Per-app picked icons and glyph colours (app key → value), so the cards match home. */
+    val customIcons: StateFlow<Map<String, String>> = settingsRepository.customIcons
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     private val _state = MutableStateFlow(RecentsState())
     val state: StateFlow<RecentsState> = _state.asStateFlow()
 
-    private val cache = object : android.util.LruCache<Int, ImageBitmap>(thumbnailBudget()) {
-        override fun sizeOf(key: Int, value: ImageBitmap): Int = value.asAndroidBitmap().allocationByteCount
-    }
+    /** The app pictures come from [TaskPictures], shared with the Recents widget and the taskbar:
+     *  opened again, the cards have their pictures at once instead of waiting for the root helper. */
     private val _thumbnails = MutableStateFlow<Map<Int, ImageBitmap>>(emptyMap())
     val thumbnails: StateFlow<Map<Int, ImageBitmap>> = _thumbnails.asStateFlow()
 
+    /** The Compose wrapper per picture, kept while the picture is the same, so cards don't redraw. */
+    private val wrapped = HashMap<Int, ImageBitmap>()
+
     private var loadJob: Job? = null
 
-    // FIX #5: register a ComponentCallbacks2 listener so the LruCache proactively releases
-    // thumbnails when Android signals memory pressure, instead of holding the full budget until
-    // the ViewModel is destroyed. This prevents the launcher from competing for RAM during
-    // low-memory situations (e.g. while gaming or during multitasking on low-RAM devices).
-    private val memoryCallbacks = object : ComponentCallbacks2 {
-        // Android 14+ sends only these two levels. The cache is what makes Recents open fast, so
-        // it is not emptied just because Folark left the screen (UI_HIDDEN comes every time an
-        // app is opened from Recents): halved then, emptied only once Folark sits in the
-        // background, where Android may soon need the memory.
-        override fun onTrimMemory(level: Int) {
-            when {
-                level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> cache.evictAll()
-                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.trimToSize(cache.maxSize() / 2)
-            }
-        }
-        override fun onConfigurationChanged(newConfig: Configuration) = Unit
-        @Deprecated("Deprecated in Java")
-        override fun onLowMemory() = cache.evictAll()
-    }
-
     init {
-        context.registerComponentCallbacks(memoryCallbacks)
+        // Pictures that the widget or the taskbar read come in here too (and the other way round).
+        viewModelScope.launch { TaskPictures.version.collect { publish() } }
     }
 
     /** Memory in use per package (KB), with root and Settings ▸ Recents ▸ Memory use on cards. */
@@ -137,11 +131,12 @@ class RecentsViewModel @Inject constructor(
     fun refresh() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            val s = settingsRepository.settings(ScreenType.INNER).first()
+            val s = settings.value.takeIf { it != LauncherSettings() } ?: settingsRepository.settings(ScreenType.INNER).first()
             val result = withContext(Dispatchers.IO) { load(s) }
             _state.value = result
+            readWindowing(result.cards)
             val ids = result.cards.flatMap { c -> c.tasks.map { it.taskId } }.toSet()
-            cache.snapshot().keys.filterNot { it in ids }.forEach { cache.remove(it) }
+            TaskPictures.snapshot().keys.filterNot { it in ids }.forEach { TaskPictures.remove(it) }
             // The app just left (the newest card) has changed since its picture was taken: its
             // stale picture stays up until the fresh one is in, then is replaced.
             val newest = result.cards.minByOrNull { it.inactiveMs ?: Long.MAX_VALUE }?.tasks?.map { it.taskId }.orEmpty()
@@ -196,11 +191,14 @@ class RecentsViewModel @Inject constructor(
         // to each other: each such pair becomes one double card too.
         val olderPairs = if (s.recents.groupSplits) pairOlderSplits(tasks.filter { it.taskId !in inSplit }) else emptyMap()
         val cards = ArrayList<RecentsCard>()
+        // Task ids already on a card; a HashSet, not a flatMap per task (that was O(n²) with an
+        // allocation per open task).
+        val seenTasks = HashSet<Int>(tasks.size * 2)
         var splitAdded = false
         for (task in tasks) {
             val partner = olderPairs[task.taskId]
             if (partner != null) {
-                if (partner.taskId in cards.flatMap { c -> c.tasks.map { it.taskId } }) continue
+                if (partner.taskId in seenTasks) continue
                 val pair = listOf(task, partner)
                 val pairApps = pair.map { appFor(it, apps) }
                 if (pairApps.all { it != null }) {
@@ -211,6 +209,7 @@ class RecentsViewModel @Inject constructor(
                         inactiveMs = pair.mapNotNull { it.inactiveMs }.minOrNull(),
                         pinned = pair.all { pinKey(it) in s.recents.pinned },
                     )
+                    seenTasks += pair.map { it.taskId }
                     continue
                 }
             }
@@ -225,10 +224,12 @@ class RecentsViewModel @Inject constructor(
                     inactiveMs = splitGroup.mapNotNull { it.inactiveMs }.minOrNull(),
                     pinned = splitGroup.all { pinKey(it) in s.recents.pinned },
                 )
+                seenTasks += splitGroup.map { it.taskId }
             } else {
                 val app = appFor(task, apps)
                 if (app == null) continue
                 cards += RecentsCard(listOf(task), listOf(app), app.label, task.inactiveMs, pinned = pinKey(task) in s.recents.pinned)
+                seenTasks += task.taskId
             }
         }
         val ordered = if (s.recents.sort == RecentsSort.NAME) cards.sortedBy { it.label.lowercase() } else cards
@@ -262,56 +263,63 @@ class RecentsViewModel @Inject constructor(
         return pairs
     }
 
-    private fun appFor(task: OpenTask, apps: List<AppItem>): AppItem? =
-        apps.firstOrNull { it.packageName == task.packageName && it.user.hashCode() == task.userId }
-            ?: apps.firstOrNull { it.packageName == task.packageName }
-
-    /** [refresh]: tasks whose cached picture is taken again anyway (the app just left). */
+    /** [refresh]: tasks whose cached picture is taken again anyway (the app just left). New pictures
+     *  reach the cards through [TaskPictures.version]. */
     private fun loadThumbnails(cards: List<RecentsCard>, refresh: Set<Int> = emptySet()) {
         viewModelScope.launch(Dispatchers.IO) {
-            val wanted = cards.flatMap { it.tasks }
-                .filter { it.taskId in refresh || cache.get(it.taskId) == null }
+            refresh.forEach { noPicture.remove(it) }
+            val asked = cards.flatMap { it.tasks }
+                .filter { it.taskId in refresh || TaskPictures.get(it.taskId) == null }
                 .associate { it.taskId to it.userId }
+            if (asked.isEmpty()) return@launch
+            // First straight from Android's memory in this process (no root, no helper start).
+            val direct = TaskPictures.loadInProcess(context, asked.keys)
+            val wanted = asked.filterKeys { it !in direct }
             if (wanted.isEmpty()) return@launch
-            // All saved pictures in one root call, shown together (E12, E14).
-            val files = RootTasks.snapshots(context, wanted)
-            var added = false
-            for ((id, bytes) in files) decode(bytes)?.let { cache.put(id, it); added = true }
-            if (added) publish()
+            // The rest: all saved pictures in one root call, shown together (E12, E14).
+            val files = TaskPictures.loadSaved(context, wanted)
             // The rest from Android's task manager (a helper start, about half a second): not again
-            // for a task it had nothing for a moment ago (E13).
+            // for a task it had nothing for a moment ago (E13), but fresh tasks from refresh are never blocked.
             val now = System.currentTimeMillis()
             noPicture.entries.removeAll { now - it.value > NO_PICTURE_KEEP_MS }
-            val missing = wanted.keys.filter { it !in files.keys && !noPicture.containsKey(it) }
-            if (missing.isEmpty()) return@launch
-            val fromSystem = RootTasks.snapshotsFromSystem(context, missing)
-            for ((id, bytes) in fromSystem) decode(bytes)?.let { cache.put(id, it) }
-            missing.filter { it !in fromSystem }.forEach { noPicture[it] = now }
-            if (fromSystem.isNotEmpty()) publish()
+            val missing = wanted.keys.filter { it !in files && (it in refresh || !noPicture.containsKey(it)) }
+            val fromSystem = if (missing.isNotEmpty()) TaskPictures.loadFromSystem(context, missing) else emptySet()
+            missing.filter { it !in fromSystem && it !in refresh }.forEach { noPicture[it] = now }
+
+            // Newly left app: Android flushes snapshot to disk ~200-400ms after exit. If first check
+            // was too early, do a fast retry so the thumbnail appears without waiting for next open.
+            val pendingRefresh = refresh.filter { it !in files && it !in fromSystem && TaskPictures.get(it) == null }
+            if (pendingRefresh.isNotEmpty()) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    delay(350L)
+                    val retryWanted = cards.flatMap { it.tasks }
+                        .filter { it.taskId in pendingRefresh && TaskPictures.get(it.taskId) == null }
+                        .associate { it.taskId to it.userId }
+                    if (retryWanted.isEmpty()) return@launch
+                    val direct2 = TaskPictures.loadInProcess(context, retryWanted.keys)
+                    val rest = retryWanted.filterKeys { it !in direct2 }
+                    if (rest.isEmpty()) return@launch
+                    val retryFiles = TaskPictures.loadSaved(context, rest)
+                    val stillMissing = rest.keys.filter { it !in retryFiles }
+                    if (stillMissing.isNotEmpty()) TaskPictures.loadFromSystem(context, stillMissing)
+                }
+            }
         }
     }
 
     private fun publish() {
-        _thumbnails.value = cache.snapshot()
+        val pictures = TaskPictures.snapshot()
+        _thumbnails.value = synchronized(wrapped) {
+            wrapped.keys.retainAll(pictures.keys)
+            pictures.mapValues { (id, picture) ->
+                wrapped[id]?.takeIf { it.asAndroidBitmap() === picture }
+                    ?: picture.asImageBitmap().also { wrapped[id] = it }
+            }
+        }
     }
 
-    private fun decode(bytes: ByteArray): ImageBitmap? = catching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val edge = maxOf(bounds.outWidth, bounds.outHeight)
-        if (edge <= 0) return@catching null
-        var sample = 1
-        while (edge / (sample * 2) >= THUMB_MAX_EDGE) sample *= 2
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
-        }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
-    }.getOrNull()
-
     override fun onCleared() {
-        context.unregisterComponentCallbacks(memoryCallbacks)
-        cache.evictAll()
+        // The pictures stay (TaskPictures) for the next time Recents opens.
         super.onCleared()
     }
 
@@ -361,15 +369,19 @@ class RecentsViewModel @Inject constructor(
     fun closeAll() {
         Haptics.play(context, Haptics.Event.CLOSE_ALL)
         val cards = _state.value.cards
-        val root = _state.value.root
+        // Closing single tasks works with root or with Folark's own REMOVE_TASKS grant.
+        val root = _state.value.root || RootTasks.canRemoveTasks(context)
         val keep = cards.filter { it.pinned }
         _state.value = _state.value.copy(cards = if (root) keep else emptyList())
         viewModelScope.launch(Dispatchers.IO) {
             val others = cards.filterNot { it.pinned }.flatMap { c -> c.tasks.map { it.taskId } }
-            when {
+            val closed = when {
                 keep.isNotEmpty() && root -> RootTasks.removeTasks(context, others)
-                !ShellSplit.clearAllRecents(context) && root -> RootTasks.removeTasks(context, others)
+                else -> ShellSplit.clearAllRecents(context) || (root && RootTasks.removeTasks(context, others))
             }
+            // Nothing was actually closed (no DUMP grant and no root): put the cards back rather
+            // than showing an empty Recents over apps that are still open.
+            if (!closed) refresh()
         }
     }
 
@@ -382,11 +394,14 @@ class RecentsViewModel @Inject constructor(
 
     fun togglePin(card: RecentsCard) {
         val pin = !card.pinned
-        _state.value = _state.value.copy(
-            cards = _state.value.cards.map { if (it.key == card.key) it.copy(pinned = pin) else it }.sortedByDescending { it.pinned },
-        )
+        _state.update { state ->
+            state.copy(
+                cards = state.cards.map { if (it.key == card.key) it.copy(pinned = pin) else it }
+                    .sortedByDescending { it.pinned },
+            )
+        }
         appScope.launch {
-            val s = settingsRepository.settings(ScreenType.INNER).first()
+            val s = settings.value.takeIf { it != LauncherSettings() } ?: settingsRepository.settings(ScreenType.INNER).first()
             val next = if (pin) s.recents.pinned + card.pinKeys else s.recents.pinned - card.pinKeys.toSet()
             settingsRepository.setRecentsPinned(next)
             if (!s.recents.pinKeepAlive) return@launch
@@ -425,6 +440,99 @@ class RecentsViewModel @Inject constructor(
     fun unsplit(card: RecentsCard) {
         val keep = card.tasks.first().taskId
         appScope.launch { splitCoordinator.exit(keep) }
+    }
+
+    // ------------------------------------------------------------------ windows: picture-in-picture, a pane as a window, twice
+
+    /**
+     * What each app on the cards allows, read once per package (off the main thread): picture-in-
+     * picture, and several windows at once (Android's multi-instance property).
+     */
+    private val _windowing = MutableStateFlow(RecentsWindowing())
+    val windowing: StateFlow<RecentsWindowing> = _windowing.asStateFlow()
+
+    private fun readWindowing(cards: List<RecentsCard>) {
+        val packages = cards.flatMap { c -> c.tasks.map { it.packageName } }.toSet() - _windowing.value.known
+        if (packages.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val pm = context.packageManager
+            val pip = HashSet<String>()
+            val twice = HashSet<String>()
+            for (p in packages) {
+                val activities = catching {
+                    pm.getPackageInfo(p, android.content.pm.PackageManager.GET_ACTIVITIES).activities
+                }.getOrNull().orEmpty()
+                if (activities.any { it.flags and FLAG_SUPPORTS_PIP != 0 }) pip += p
+                val launch = pm.getLaunchIntentForPackage(p)?.component
+                if (launch != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                    val multi = catching { pm.getProperty(MULTI_INSTANCE_PROPERTY, launch).boolean }.getOrDefault(false) ||
+                        catching { pm.getProperty(MULTI_INSTANCE_PROPERTY, p).boolean }.getOrDefault(false)
+                    if (multi) twice += p
+                }
+            }
+            _windowing.update { it.copy(known = it.known + packages, pip = it.pip + pip, twice = it.twice + twice) }
+        }
+    }
+
+    /**
+     * [card]'s app as picture-in-picture: brought to the front, then Home pressed (as the Home key
+     * does, through Folark's accessibility service when it runs), which is when an app that plays
+     * video shrinks into its little window. An app that doesn't (nothing playing, say) is brought
+     * back and told about, instead of just vanishing.
+     */
+    fun pictureInPicture(card: RecentsCard) {
+        val task = card.tasks.firstOrNull() ?: return
+        appScope.launch {
+            openSingleTask(task, card.apps.firstOrNull())
+            delay(PIP_OPEN_MS)
+            withContext(Dispatchers.Main) {
+                if (!org.arkikeskus.launcher.feature.home.taskbar.LockAccessibilityService.goHome()) {
+                    catching {
+                        context.startActivity(
+                            android.content.Intent(android.content.Intent.ACTION_MAIN)
+                                .addCategory(android.content.Intent.CATEGORY_HOME)
+                                .setPackage(context.packageName)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+            }
+            delay(PIP_CHECK_MS)
+            val mode = withContext(Dispatchers.IO) { ShellSplit.snapshot(context)?.tasks?.firstOrNull { it.id == task.taskId }?.mode }
+            if (mode != null && mode != "pinned") {
+                openSingleTask(task, card.apps.firstOrNull())
+                toast(R.string.recents_pip_refused, card.label)
+            }
+        }
+    }
+
+    /**
+     * Pane [index] of the split [card] as a floating window: the split closed with the other app
+     * kept full screen, then this one opened as a pop-up over it.
+     */
+    fun paneAsWindow(card: RecentsCard, index: Int) {
+        if (!card.isSplit || index !in card.tasks.indices) return
+        val app = card.apps.getOrNull(index) ?: return
+        val keep = card.tasks.indices.firstOrNull { it != index }?.let { card.tasks[it].taskId } ?: return
+        appScope.launch {
+            splitCoordinator.exit(keep)
+            delay(SPLIT_STEP_MS)
+            withContext(Dispatchers.Main) { appRepository.launchFloating(app) }
+        }
+    }
+
+    /** A second window of [card]'s app beside its first (apps that allow it, see [windowing]). */
+    fun openTwice(card: RecentsCard) {
+        val task = card.tasks.firstOrNull() ?: return
+        val component = context.packageManager.getLaunchIntentForPackage(task.packageName)?.component ?: return
+        appScope.launch {
+            val formed = splitCoordinator.openTwice(SplitApp(task.packageName, card.apps.firstOrNull(), task.taskId), component)
+            if (!formed) toast(R.string.recents_twice_refused, card.label)
+        }
+    }
+
+    private suspend fun toast(text: Int, label: String) = withContext(Dispatchers.Main) {
+        android.widget.Toast.makeText(context, context.getString(text, label), android.widget.Toast.LENGTH_LONG).show()
     }
 
     /** Making split views and peek views from cards (RecentsSplitActions.kt). */
@@ -470,11 +578,14 @@ class RecentsViewModel @Inject constructor(
     }
 
     private companion object {
-        const val THUMB_MAX_EDGE = 720
-
         const val MEMORY_KEEP_MS = 30_000L
         const val NO_PICTURE_KEEP_MS = 20_000L
-        fun thumbnailBudget(): Int = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(48L * 1024 * 1024).toInt()
-
+        /** How long the app takes to come to the front before Home is pressed, and to shrink after. */
+        const val PIP_OPEN_MS = 600L
+        const val PIP_CHECK_MS = 1_200L
+        /** ActivityInfo.FLAG_SUPPORTS_PICTURE_IN_PICTURE (hidden). */
+        const val FLAG_SUPPORTS_PIP = 0x400000
+        /** Android's property for apps that allow several windows of themselves side by side. */
+        const val MULTI_INSTANCE_PROPERTY = "android.window.PROPERTY_SUPPORTS_MULTI_INSTANCE_SYSTEM_UI"
     }
 }

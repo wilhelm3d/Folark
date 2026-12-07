@@ -261,6 +261,22 @@ internal fun StatusBarCard(
                 onValueChange = viewModel::setSystemBarPaddingCover,
             )
         }
+        ExpressiveRowDivider()
+        ExpressiveSliderRow(
+            title = stringResource(R.string.settings_shade_height),
+            subtitle = stringResource(R.string.settings_shade_height_desc),
+            value = s.statusBar.shadeHeight / 100f,
+            valueRange = 0.6f..1f,
+            onValueChange = { viewModel.setShadeHeight(Math.round(it * 100)) },
+            valueDisplay = "%d%%".format(s.statusBar.shadeHeight),
+        )
+        ExpressiveRowDivider()
+        ExpressiveSwitchRow(
+            title = stringResource(R.string.settings_shade_beside_dock),
+            subtitle = stringResource(R.string.settings_shade_beside_dock_desc),
+            checked = s.statusBar.shadeBesideDock,
+            onCheckedChange = viewModel::setShadeBesideDock,
+        )
     }
 }
 

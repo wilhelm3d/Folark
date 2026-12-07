@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.feature.home.taskbar
 
 import org.arkikeskus.launcher.feature.taskbar.R
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -22,9 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.data.root.RootShell
-import org.arkikeskus.launcher.data.root.RootTasks
+import org.arkikeskus.launcher.data.root.TaskPictures
 import org.arkikeskus.launcher.model.AppItem
-import org.arkikeskus.launcher.model.catching
 
 // Open apps on the bar as pictures of the app, as Recents shows them (Settings ▸ Taskbar ▸ Open apps
 // as previews; extension functions on [AppTaskbar]). The pictures are Android's own task snapshots,
@@ -38,7 +36,7 @@ internal const val PREVIEW_WIDTH = 1.3f
 
 /** The picture of [app]'s open window, if one was read. */
 internal fun AppTaskbar.previewFor(app: AppItem): Bitmap? =
-    openTaskOf[app.packageName]?.let { previewCache.get(it.first) }
+    openTaskOf[app.packageName]?.let { TaskPictures.get(it.first) }
 
 /** Reads the pictures of the open apps on the bar that have none (or an old one), then shows them. */
 internal fun AppTaskbar.loadPreviews(s: TaskbarSetup) {
@@ -53,13 +51,14 @@ internal fun AppTaskbar.loadPreviews(s: TaskbarSetup) {
     if (wanted.isEmpty()) return
     // Asked once per round, found or not: no root call again on every rebuild of the bar.
     wanted.keys.forEach { previewTakenAt[it] = now }
-    val edge = dp(s.iconSizeDp) * 3
     previewJob = scope.launch {
+        // Into the store shared with Recents and the Recents widget: in this process first, then with root.
         val got = withContext(Dispatchers.IO) {
-            RootTasks.snapshots(context, wanted).mapNotNull { (id, bytes) -> decodePreview(bytes, edge)?.let { id to it } }
+            val direct = TaskPictures.loadInProcess(context, wanted.keys)
+            val rest = wanted.filterKeys { it !in direct }
+            direct + (if (rest.isEmpty()) emptySet() else TaskPictures.loadSaved(context, rest))
         }
         if (got.isEmpty()) return@launch
-        got.forEach { (id, bitmap) -> previewCache.put(id, bitmap) }
         // Shown in place on the bar that is up now (no rebuild, no flicker).
         recents.forEach { app ->
             val picture = previewFor(app) ?: return@forEach
@@ -94,17 +93,6 @@ internal fun AppTaskbar.showPreview(view: ImageView, app: AppItem, picture: Bitm
         }
     }
 }
-
-/** The picture, scaled down to about [edge] pixels on its long side as it is read. */
-private fun decodePreview(bytes: ByteArray, edge: Int): Bitmap? = catching {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val long = maxOf(bounds.outWidth, bounds.outHeight)
-    if (long <= 0) return@catching null
-    var sample = 1
-    while (long / (sample * 2) >= edge) sample *= 2
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-}.getOrNull()
 
 /**
  * The window picture filling the tile (cropped from its top, where an app's own header is), with

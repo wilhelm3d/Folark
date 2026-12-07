@@ -1,0 +1,6 @@
+id=folark-recents
+name=Folark as Recents
+version=v0.2
+versionCode=2
+author=Folark
+description=Makes Folark Android's Recents app (swipe-up gestures, Recents key). Switches to 3-button navigation if Folark doesn't connect, so Home always works.

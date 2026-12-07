@@ -179,7 +179,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
     mediaWasShown = showMedia
     val controls = if (showMedia) mediaControlsView(s) else null
     fun addMedia() {
-        row.addView(mediaIconView(s, size, controls, fixed), LinearLayout.LayoutParams(size, size).apply {
+        row.addView(mediaIconView(s, size, fixed), LinearLayout.LayoutParams(size, size).apply {
             marginStart = dp(s.spacingDp) / 2
             marginEnd = dp(s.spacingDp) / 2
         })
@@ -285,7 +285,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
             })
         }
         if (s.splitControls) {
-            row.addView(barButton(R.drawable.ic_taskbar_split, R.string.taskbar_split_menu, s, size, fixed,
+            row.addView(barButton(R.drawable.ic_taskbar_split, R.string.taskbar_split_menu, size, fixed,
                 onTap = { view -> showSplitMenu(view, s, fixed) }, onHold = null),
                 LinearLayout.LayoutParams(size, size).apply {
                     marginStart = dp(s.spacingDp) / 2
@@ -293,7 +293,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
                 })
         }
         if (withRecents) {
-            row.addView(barButton(R.drawable.ic_taskbar_recents, R.string.taskbar_recents, s, size, fixed,
+            row.addView(barButton(R.drawable.ic_taskbar_recents, R.string.taskbar_recents, size, fixed,
                 onTap = { openRecents(s) },
                 onHold = if (s.quickSwitch) ({ LockAccessibilityService.quickSwitch() }) else null),
                 LinearLayout.LayoutParams(size, size).apply {
@@ -305,7 +305,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
         if (s.hideButton) {
             // In an app it was hidden in before, the same button brings the bar back there.
             val here = foreground.takeIf { !homeVisible && it != null && it in hiddenHere }
-            row.addView(barButton(R.drawable.ic_taskbar_hide, if (here != null) R.string.taskbar_show_here else R.string.taskbar_hide, s, size, fixed,
+            row.addView(barButton(R.drawable.ic_taskbar_hide, if (here != null) R.string.taskbar_show_here else R.string.taskbar_hide, size, fixed,
                 onTap = {
                     if (here != null) {
                         setHiddenHere(here, false)
@@ -345,7 +345,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
             }
         }
     }
-    val barLayout = params(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, dp(s.bottomDp) + s.insetLift(), watchOutside = !fixed)
+    val barLayout = params(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, shadeShift, dp(s.bottomDp) + s.insetLift(), watchOutside = !fixed)
     // Glass theme: real backdrop blur behind the bar window (Android 12+; the system may ignore it
     // when cross-window blur is off, leaving just the translucent fill — no harm either way).
     // Not while the bar is kept open over an app, nor in battery saver: the compositor would
@@ -360,6 +360,11 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
     add(column, barLayout)
     barRow = row
     barColumn = column
+    // Rebuilt while the shade has it moved aside: the shared backdrop is the module's.
+    if (shadeShift != 0) {
+        shadeBackground = scroller.background
+        scroller.background = null
+    }
     if (animateIn) animateBarIn(column, s.taskbarAnim)
     // Icons built with the running dots and everything: the notification counts go over them.
     applyBadges()
@@ -553,7 +558,6 @@ internal fun AppTaskbar.pairTile(keys: List<String>, description: String, s: Tas
 internal fun AppTaskbar.barButton(
     icon: Int,
     description: Int,
-    s: TaskbarSetup,
     size: Int,
     fixed: Boolean,
     onTap: (View) -> Unit,

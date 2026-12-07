@@ -62,4 +62,19 @@ class OpenTasksFormatTest {
         )
         assertNotNull(problem)
     }
+
+    @Test
+    fun `windowingMode on child line is parsed correctly`() {
+        val (tasks, problem) = check(
+            """
+            RECENT TASKS (dumpsys activity recents)
+              * Recent #0: Task{c1 #200 type=standard A=10100:com.example.app U=0}
+                mActivityComponent=com.example.app/.MainActivity
+                mWindowingMode=desktop
+            """,
+        )
+        assertEquals(1, tasks.size)
+        assertEquals("desktop", tasks[0].windowingMode)
+        assertNull(problem)
+    }
 }

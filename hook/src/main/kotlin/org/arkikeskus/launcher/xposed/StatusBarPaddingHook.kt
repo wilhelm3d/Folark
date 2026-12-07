@@ -36,6 +36,9 @@ internal object StatusBarPaddingHook {
     const val EXTRA_ON = "on"
     const val EXTRA_INNER = "inner"
     const val EXTRA_COVER = "cover"
+    const val EXTRA_SHADE = "shade"
+    const val EXTRA_BESIDE_DOCK = "beside_dock"
+    private const val SHADE_CONTROLLER = "com.android.systemui.shade.NotificationsQSContainerController"
     val CHANGED_URI: Uri = Uri.parse("content://${RecentsHook.STATE_AUTHORITY}/statusbar")
 
     private const val INNER_MIN_DP = 600
@@ -43,6 +46,11 @@ internal object StatusBarPaddingHook {
     @Volatile private var on = false
     @Volatile private var innerDp = 0
     @Volatile private var coverDp = 0
+    @Volatile private var shadePercent = 100
+    /** Settings ▸ Quick settings buttons beside the dock, for [ShadeDockHook]. */
+    @Volatile var besideDock = false
+        private set
+    private var shadeController: java.lang.ref.WeakReference<Any>? = null
     @Volatile private var asked = false
     private var log: (String) -> Unit = {}
 
@@ -69,6 +77,7 @@ internal object StatusBarPaddingHook {
                 hooked += catching { XposedBridge.hookAllMethods(cover, name, after { v -> laidOut(v, fresh = name == "onFinishInflate", cover = true) }).size }.getOrDefault(0)
             }
         }
+        hooked += installShade(loader)
         log("status bar margins: hooked $hooked method(s)")
     }
 
@@ -108,7 +117,7 @@ internal object StatusBarPaddingHook {
     }
 
     /** Asks Folark once for the amounts, and watches for changes from then on. */
-    private fun ask(context: Context) {
+    internal fun ask(context: Context) {
         if (asked) return
         asked = true
         val app = context.applicationContext ?: context
@@ -129,7 +138,52 @@ internal object StatusBarPaddingHook {
         on = answer.getBoolean(EXTRA_ON, false)
         innerDp = answer.getInt(EXTRA_INNER, 0)
         coverDp = answer.getInt(EXTRA_COVER, 0)
+        shadePercent = answer.getInt(EXTRA_SHADE, 100).coerceIn(60, 100)
+        besideDock = answer.getBoolean(EXTRA_BESIDE_DOCK, false)
         // Every bar again, on the main thread (turning it off gives Android's padding back).
-        main.post { bars.keys.toList().forEach { v -> catching { apply(v) } } }
+        main.post { bars.keys.toList().forEach { v -> catching { apply(v) } }; reshade() }
+    }
+
+    // ------------------------------------------------------------------ shade height
+
+    /**
+     * Settings ▸ Height of notifications and quick settings: on the inner screen the shade (the
+     * notification list and the quick settings with their profile, settings and power buttons)
+     * ends at [shadePercent] of the screen's height, above Folark's dock. System UI sets the
+     * bottom room of the shade's container in `updateBottomSpacing` (insets, the taskbar); this
+     * runs right after it and only ever adds room, never takes any away.
+     */
+    private fun installShade(loader: ClassLoader): Int {
+        val controller = catching { XposedHelpers.findClass(SHADE_CONTROLLER, loader) }.getOrNull() ?: return 0
+        return catching {
+            XposedBridge.hookAllMethods(controller, "updateBottomSpacing", object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    catching {
+                        shadeController = java.lang.ref.WeakReference(param.thisObject)
+                        shade(param.thisObject)
+                    }.onFailure { log("shade height failed: $it") }
+                }
+            }).size
+        }.getOrDefault(0)
+    }
+
+    private fun shade(controller: Any) {
+        val view = Reflect.get(controller, "mView") as? View ?: return
+        ask(view.context)
+        val percent = shadePercent
+        // With the buttons beside the dock (ShadeDockHook) the shade keeps its full height.
+        if (percent >= 100 || besideDock || view.resources.configuration.smallestScreenWidthDp < INNER_MIN_DP) return
+        val height = view.height.takeIf { it > 0 } ?: view.resources.displayMetrics.heightPixels
+        val room = height * (100 - percent) / 100
+        if (view.paddingBottom < room) view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, room)
+    }
+
+    /** After a change: System UI works out its own room again, then ours is added. */
+    private fun reshade() {
+        val controller = shadeController?.get() ?: return
+        catching {
+            Reflect.methods(controller.javaClass).firstOrNull { it.name == "updateBottomSpacing" && it.parameterCount == 0 }
+                ?.invoke(controller)
+        }.onFailure { log("shade height: can't redo ($it)") }
     }
 }

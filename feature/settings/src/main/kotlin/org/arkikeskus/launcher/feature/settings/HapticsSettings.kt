@@ -53,6 +53,8 @@ internal fun HapticsSection(s: LauncherSettings, viewModel: SettingsViewModel) {
             Triple(R.string.settings_haptics_close, m.hapticsClose, Haptics.Event.CLOSE) to viewModel::setHapticsClose,
             Triple(R.string.settings_haptics_recents, m.hapticsRecents, Haptics.Event.RECENTS) to viewModel::setHapticsRecents,
             Triple(R.string.settings_haptics_drag, m.hapticsDrag, Haptics.Event.PICK_UP) to viewModel::setHapticsDrag,
+            Triple(R.string.settings_haptics_snap, m.hapticsSnap, Haptics.Event.TICK) to viewModel::setHapticsSnap,
+            Triple(R.string.settings_haptics_confirm, m.hapticsConfirm, Haptics.Event.CONFIRM) to viewModel::setHapticsConfirm,
         )
         val descriptions = mapOf(
             R.string.settings_haptics_launch to R.string.settings_haptics_launch_desc,
@@ -60,6 +62,8 @@ internal fun HapticsSection(s: LauncherSettings, viewModel: SettingsViewModel) {
             R.string.settings_haptics_close to R.string.settings_haptics_close_desc,
             R.string.settings_haptics_recents to R.string.settings_haptics_recents_desc,
             R.string.settings_haptics_drag to R.string.settings_haptics_drag_desc,
+            R.string.settings_haptics_snap to R.string.settings_haptics_snap_desc,
+            R.string.settings_haptics_confirm to R.string.settings_haptics_confirm_desc,
         )
         moments.forEach { (moment, set) ->
             val (title, checked, event) = moment

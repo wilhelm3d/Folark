@@ -102,7 +102,7 @@ internal val Muted = Color(0xFF8FA6AA)
 internal val CardBg = Color(0xFF131D20)
 internal val CardLine = Color(0xFF1C292C)
 internal val Chip = Color(0xFF1B2629)
-internal val Mono = FontFamily.Monospace
+internal val Mono = org.arkikeskus.launcher.ui.theme.LauncherFontFamily.Monospace
 
 /** The slots of split view in the order apps are picked: left, middle/right, a pop-up. */
 internal fun slotLabels(count: Int, thirdInSplit: Boolean): List<Int> = when {
@@ -113,6 +113,23 @@ internal fun slotLabels(count: Int, thirdInSplit: Boolean): List<Int> = when {
 
 internal const val MAX_PICK = 4
 
+
+/**
+ * Window actions in a card's menu: picture-in-picture (apps that support it), a split's pane as a
+ * pop-up window, and a second window of the same app beside the first (apps that allow it).
+ */
+@androidx.compose.runtime.Immutable
+internal class RecentsMore(
+    val windowing: RecentsWindowing = RecentsWindowing(),
+    val onPip: (RecentsCard) -> Unit = {},
+    val onPaneWindow: (RecentsCard, Int) -> Unit = { _, _ -> },
+    val onTwice: (RecentsCard) -> Unit = {},
+    /** "Text": the card's pictures with the text read from them (copy, open links). */
+    val onText: (RecentsCard) -> Unit = {},
+) {
+    fun canPip(card: RecentsCard): Boolean = !card.isSplit && card.tasks.first().packageName in windowing.pip
+    fun canTwice(card: RecentsCard): Boolean = !card.isSplit && card.tasks.first().packageName in windowing.twice
+}
 
 /** Everything a Recents theme needs to draw its cards and answer touches. */
 internal class RecentsEnv(
@@ -152,6 +169,8 @@ internal class RecentsEnv(
     val audioActive: (String) -> Boolean = { false },
     val audioPlaying: (String) -> Boolean = { false },
     val onToggleAudio: (String) -> Unit = {},
+    /** Live media on cards (Settings ▸ Recents): what the app's media session plays, or null. */
+    val mediaOf: (String) -> RecentsMedia? = { null },
     /** Place a long-press-dragged card at a screen edge (inner screen only), one of EDGE_*. */
     val onPlaceAtEdge: (RecentsCard, Int) -> Unit = { _, _ -> },
     /** Memory in use per package (KB), for the memory label on cards (empty: no label). */
@@ -162,6 +181,8 @@ internal class RecentsEnv(
     /** Motorola's native split-select pickers (shown only when native three-app split is on). */
     val onNativeSplit: (RecentsCard) -> Unit = {},
     val onNativeThird: (RecentsCard) -> Unit = {},
+    /** Windows: picture-in-picture, a split pane as a pop-up, the same app twice (menu items). */
+    val more: RecentsMore = RecentsMore(),
 ) {
     val speed: Float get() = settings.recents.animationSpeed
 
@@ -223,6 +244,7 @@ internal fun RecentsScreen(
     /** Motorola's native split-select pickers (shown only when native three-app split is on). */
     onNativeSplit: (RecentsCard) -> Unit = {},
     onNativeThird: (RecentsCard) -> Unit = {},
+    more: RecentsMore = RecentsMore(),
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
@@ -262,13 +284,13 @@ internal fun RecentsScreen(
     val backdrop = rememberRecentsBackdrop(settings.recents.enterAnimation, settings.recents.animationSpeed, Unit)
 
     // Active media sessions, for the per-card speaker badge (no-op and empty when the badge is off).
-    val audio = rememberRecentsAudio(settings.recents.speakerBadge)
+    val audio = rememberRecentsAudio(settings.recents.speakerBadge || settings.recents.liveMediaCards)
     // Built again only when something it carries changes, not on every recomposition of the
     // screen (E17): each new env made every theme and card recompose.
     val env = remember(
         settings, thumbnails, accent, onAccent, selecting, state.root, glass, memory, peekCount, audio,
         onOpen, onClose, onPopUp, onUnsplit, onCombine, onAppInfo, onTogglePin, onPeekSplit, onCloseAll,
-        onSavePair, onAddToHome, onPlaceAtEdge, isMuted, onToggleMute, onNativeSplit, onNativeThird, wide, onCover,
+        onSavePair, onAddToHome, onPlaceAtEdge, isMuted, onToggleMute, onNativeSplit, onNativeThird, more, wide, onCover,
     ) { RecentsEnv(
         settings = settings,
         thumbnails = thumbnails,
@@ -318,11 +340,13 @@ internal fun RecentsScreen(
         audioActive = { pkg -> audio.active(pkg) },
         audioPlaying = { pkg -> audio.playing(pkg) },
         onToggleAudio = { pkg -> audio.toggle(pkg) },
+        mediaOf = { pkg -> if (settings.recents.liveMediaCards) audio.media[pkg] else null },
         onPlaceAtEdge = onPlaceAtEdge,
         isMuted = isMuted,
         onToggleMute = onToggleMute,
         onNativeSplit = onNativeSplit,
         onNativeThird = onNativeThird,
+        more = more,
     ).also { it.coverScreen = onCover } }
 
     // Back undoes what is under way first (the menu, a drag, picking apps); only then does it leave.

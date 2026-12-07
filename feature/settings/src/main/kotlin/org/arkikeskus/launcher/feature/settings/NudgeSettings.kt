@@ -160,7 +160,7 @@ private fun NudgeGallery(icon: ImageBitmap?, selected: NudgeEffect, softness: Fl
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { onPick(key) }
                         .padding(vertical = 6.dp),
                 ) {

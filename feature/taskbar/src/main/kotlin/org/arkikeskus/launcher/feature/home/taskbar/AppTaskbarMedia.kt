@@ -27,7 +27,7 @@ import org.arkikeskus.launcher.feature.home.taskbar.AppTaskbar.Companion.MODE_BA
 
 /** The cover of what is playing (the player's icon if it has none), with the player as a badge. */
 @SuppressLint("ClickableViewAccessibility")
-internal fun AppTaskbar.mediaIconView(s: TaskbarSetup, size: Int, controls: View?, fixed: Boolean): View {
+internal fun AppTaskbar.mediaIconView(s: TaskbarSetup, size: Int, fixed: Boolean): View {
     val playing = media.state
     val player = playing?.let { st -> allApps.firstOrNull { it.packageName == st.packageName } }
     val inset = size / 12

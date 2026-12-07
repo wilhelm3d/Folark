@@ -72,7 +72,7 @@ fun ExpressiveActionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(label, color = accent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             // An empty description (search results pass "") must not reserve a blank second line.
-            if (description.isNotBlank()) Text(description, color = p.dim, fontSize = 12.5.sp)
+            if (description.isNotBlank()) Text(description, color = p.dim, fontSize = 12.sp)
         }
         Icon(
             painter = painterResource(trailingIcon),

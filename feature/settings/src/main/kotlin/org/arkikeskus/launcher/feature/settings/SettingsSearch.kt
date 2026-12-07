@@ -56,7 +56,7 @@ internal fun Modifier.searchFocus(title: String): Modifier {
     return this
         .bringIntoViewRequester(requester)
         .drawBehind {
-            drawRoundRect(accent.copy(alpha = 0.22f * glow.value), cornerRadius = CornerRadius(14.dp.toPx()))
+            drawRoundRect(accent.copy(alpha = 0.22f * glow.value), cornerRadius = CornerRadius(16.dp.toPx()))
         }
 }
 

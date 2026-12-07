@@ -5,7 +5,9 @@ import org.arkikeskus.launcher.feature.home.taskbar.pin
 import org.arkikeskus.launcher.feature.home.workspace.Workspace
 import org.arkikeskus.launcher.feature.home.workspace.WorkspacePageOperations
 import org.arkikeskus.launcher.feature.home.workspace.permanentPageCount
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -20,7 +22,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -51,9 +55,13 @@ import org.arkikeskus.launcher.data.setSearchContacts
  *  overlapping our re-shown bar for ~1 s on a real WhatsApp heads-up (Pixel 8a, Android 17). */
 private const val HEADS_UP_SUPPRESS_MS = 8_000L
 
+/** How long a shortcut that failed to resolve is left alone before it is tried again. */
+private const val SHORTCUT_RETRY_MS = 60_000L
+
 /** A page-menu operation's result when storage refused it (the layout is left as it was). */
 internal const val PAGE_FAILED = -2
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -63,6 +71,7 @@ class HomeViewModel @Inject constructor(
     notificationBadgeRepository: NotificationBadgeRepository,
     private val signalMonitor: org.arkikeskus.launcher.launcher.system.SignalMonitor,
     private val splitCoordinator: org.arkikeskus.launcher.data.SplitCoordinator,
+    private val iconSource: org.arkikeskus.launcher.data.LauncherAppsSource,
 ) : ViewModel() {
 
     /** The current screen layout profile. */
@@ -113,7 +122,16 @@ class HomeViewModel @Inject constructor(
         }
         hygiene.start(viewModelScope) { pkg ->
             shortcutCache.keys.removeIf { it.startsWith("$pkg/") }
+            shortcutFailures.keys.removeIf { it.startsWith("$pkg/") }
+            // The rows themselves did not change, so the resolution flow has to be asked again:
+            // a removed entry must not leave the old label and icon on screen.
+            shortcutReload.value++
         }
+    }
+
+    override fun onCleared() {
+        context.unregisterComponentCallbacks(configCallbacks)
+        super.onCleared()
     }
 
     /** Closes the first-run intro (finished or skipped) and never shows it again. */
@@ -135,9 +153,111 @@ class HomeViewModel @Inject constructor(
      *  when the grant state hasn't changed. */
     fun refreshPhonePermission() = signalMonitor.refreshPermission()
 
-    /** Resolved (label + icon) cache for pinned shortcuts, keyed by package/id/userSerial.
-     *  Concurrent: filled from the uiState combine, invalidated from the package-event collector. */
+    /** Resolved (label + icon) cache for pinned shortcuts, keyed by package/id/userSerial. */
     private val shortcutCache = java.util.concurrent.ConcurrentHashMap<String, AppShortcuts.Resolved>()
+
+    /** The resolved shortcuts as last published to the UI. */
+    private val _shortcuts = kotlinx.coroutines.flow.MutableStateFlow<Map<String, AppShortcuts.Resolved>>(emptyMap())
+
+    /** Keys whose resolve failed, and when, so a dead shortcut is not retried on every emission. */
+    private val shortcutFailures = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Bumped when a package event invalidates resolved shortcuts (the rows themselves did not change). */
+    private val shortcutReload = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** The icon look the cached shortcuts were drawn in (themed style, dark or light): a change redraws them. */
+    @Volatile private var shortcutLook: String? = null
+
+    /** Dark mode as the system reports it: the activity handles uiMode itself, so nothing re-emits it. */
+    private val _dark = kotlinx.coroutines.flow.MutableStateFlow(isDark())
+
+    private val configCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            _dark.value = isDark()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onLowMemory() = Unit
+    }
+
+    private fun isDark(): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** The look shortcuts are resolved in; [style] is the value compared to detect a change. */
+    private data class ShortcutLook(val themed: Boolean, val dark: Boolean, val style: String)
+
+    private fun shortcutLookOf(s: LauncherSettings, dark: Boolean): ShortcutLook {
+        // Pinned shortcuts wear the themed style too, like the apps beside them (not with an icon
+        // pack, which leaves shortcuts as they are, as it does apps it has no icon for).
+        val themed = s.icons.useThemedIcons && s.icons.iconPack.isBlank()
+        val style = if (themed) "${s.icons.themedIconStyle}/${s.icons.forceThemedIcons}/$dark" else "plain"
+        return ShortcutLook(themed, dark, style)
+    }
+
+    private data class ShortcutRef(val key: String, val packageName: String, val id: String, val userSerial: Long)
+
+    /** Resolves every pinned shortcut on [items], publishing each result as it lands. */
+    private suspend fun resolveShortcuts(items: List<HomeItemEntity>, look: ShortcutLook) {
+        if (look.style != shortcutLook) {
+            shortcutLook = look.style
+            shortcutCache.clear()
+            shortcutFailures.clear()
+            _shortcuts.value = emptyMap()
+        }
+        val refs = items.asSequence()
+            .filter { it.containerId == HomeItemEntity.HOME && it.isShortcut }
+            // A floating or app-pair shortcut is the launcher's own: the system has nothing to resolve.
+            .filterNot { HomeItemEntity.isLauncherShortcutId(it.shortcutId) }
+            .mapNotNull { row ->
+                row.shortcutId?.let { ShortcutRef(shortcutKey(row), row.packageName, it, row.userSerial) }
+            }
+            .distinctBy { it.key }
+            .toList()
+        var changed = false
+        val now = SystemClock.elapsedRealtime()
+        for (ref in refs) {
+            if (shortcutCache.containsKey(ref.key)) continue
+            val failedAt = shortcutFailures[ref.key]
+            if (failedAt != null && now - failedAt < SHORTCUT_RETRY_MS) continue
+            val resolved = withContext(Dispatchers.IO) {
+                AppShortcuts.resolve(context, ref.packageName, ref.id, ref.userSerial) { icon ->
+                    if (look.themed) iconSource.themedShortcutIcon(icon, look.dark, "shortcut:${ref.key}") else null
+                }
+            }
+            if (resolved != null) {
+                shortcutCache[ref.key] = resolved
+                changed = true
+            } else {
+                shortcutFailures[ref.key] = SystemClock.elapsedRealtime()
+            }
+        }
+        // Rows that left home must not keep a resolved entry alive.
+        val wanted = refs.mapTo(HashSet()) { it.key }
+        if (shortcutCache.keys.removeIf { it !in wanted }) changed = true
+        if (changed) _shortcuts.value = shortcutCache.toMap()
+    }
+
+    /**
+     * Starts the shortcut resolution flow. Declared here, after the properties it reads: an init
+     * block placed above them would run while they are still null.
+     */
+    init {
+        // Pinned shortcuts resolve on their own flow, off the home state: a slow resolve (or a
+        // shortcut whose app was removed) can no longer hold up the dock, the pages or a drag.
+        context.registerComponentCallbacks(configCallbacks)
+        viewModelScope.launch {
+            combine(_screenType, _dark) { screen, dark -> screen to dark }
+                .flatMapLatest { (screen, dark) ->
+                    combine(
+                        homeLayoutRepository.homeItems(screen),
+                        settingsRepository.settings(screen),
+                        shortcutReload,
+                    ) { items, s, _ -> items to shortcutLookOf(s, dark) }
+                }
+                .distinctUntilChanged()
+                .collectLatest { (items, look) -> resolveShortcuts(items, look) }
+        }
+    }
 
     /**
      * True for a short window after a heads-up-worthy notification is posted, while the system
@@ -171,27 +291,13 @@ class HomeViewModel @Inject constructor(
             homeLayoutRepository.homeItems(screenType).combine(appRepository.appPairs) { items, pairs -> items to pairs },
             // Notification badges are deliberately NOT part of this state (see [badges]): they change
             // with every notification, and the layout below must not be rebuilt for that.
-        ) { settings, favoriteKeys, apps, homeItemsAndPairs ->
+            _shortcuts,
+        ) { settings, favoriteKeys, apps, homeItemsAndPairs, shortcuts ->
             val (homeItems, appPairs) = homeItemsAndPairs
             val byKey = apps.associateBy { it.key }
             val dockApps = favoriteKeys.mapNotNull { byKey[it] }.take(settings.dock.columns)
-            // Resolve any not-yet-cached pinned shortcuts (label + icon) off the main thread.
-            for (row in homeItems) {
-                if (row.containerId == HomeItemEntity.HOME && row.isShortcut &&
-                    // A floating or app-pair shortcut is the launcher's own: the system has nothing to resolve.
-                    !HomeItemEntity.isLauncherShortcutId(row.shortcutId)
-                ) {
-                    val shortcutId = row.shortcutId ?: continue
-                    val k = shortcutKey(row)
-                    if (!shortcutCache.containsKey(k)) {
-                        withContext(Dispatchers.IO) {
-                            AppShortcuts.resolve(context, row.packageName, shortcutId, row.userSerial)
-                        }?.let { shortcutCache[k] = it }
-                    }
-                }
-            }
-            // What each row shows (HomeEntryMapping.kt).
-            val entries = homeEntries(homeItems, byKey, appPairs) { shortcutCache[it] }
+            // What each row shows (HomeEntryMapping.kt); shortcut resolution runs on its own flow.
+            val entries = homeEntries(homeItems, byKey, appPairs) { shortcuts[it] }
             val occupied = homeItems.filter { it.containerId == HomeItemEntity.HOME }.map { it.page }.toSet()
             // A new trailing page is offered transiently by the workspace while dragging, and becomes
             // permanent once an icon lands.
@@ -453,7 +559,7 @@ class HomeViewModel @Inject constructor(
 
     /** Takes one widget out of a stack; [onFreed] receives its AppWidgetHost id, if it had one. */
     fun removeFromWidgetStack(stackId: Long, itemRowId: Long, onFreed: (Int) -> Unit = {}) = viewModelScope.launch {
-        homeLayoutRepository.removeFromWidgetStack(stackId, itemRowId, _screenType.value)?.let(onFreed)
+        homeLayoutRepository.removeFromWidgetStack(stackId, itemRowId)?.let(onFreed)
     }
 
     /** Binds a restored placeholder widget to its freshly allocated [appWidgetId] (the caller did the

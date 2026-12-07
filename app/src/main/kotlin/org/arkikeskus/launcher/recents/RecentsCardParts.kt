@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -226,8 +227,13 @@ internal fun CardPicture(card: RecentsCard, env: RecentsEnv, modifier: Modifier,
                 Thumb(env.thumb(task.taskId), card.apps.getOrNull(i), Modifier.weight(weight).fillMaxSize(), RoundedCornerShape(corner), env.glass, iconSize)
             }
         }
+        // What the card's app is playing, live (Settings ▸ Recents ▸ Live media on cards).
+        val media = if (env.selecting) null else card.tasks.firstNotNullOfOrNull { env.mediaOf(it.packageName) }
+        if (media != null) {
+            LiveMediaStrip(media, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        }
         // How much memory the card's apps use (Settings ▸ Recents ▸ Memory use on cards, root).
-        if (env.memory.isNotEmpty() && !env.selecting) {
+        if (env.memory.isNotEmpty() && !env.selecting && media == null) {
             val kb = card.tasks.map { it.packageName }.distinct().sumOf { env.memory[it] ?: 0L }
             if (kb > 0) {
                 Text(
@@ -237,7 +243,7 @@ internal fun CardPicture(card: RecentsCard, env: RecentsEnv, modifier: Modifier,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.Black.copy(alpha = 0.55f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
@@ -256,6 +262,67 @@ internal fun CardPicture(card: RecentsCard, env: RecentsEnv, modifier: Modifier,
         }
     }
 }
+
+/**
+ * A strip at the foot of a card: the cover, title and artist of what the app plays, and a thin
+ * bar that moves with playback (worked out per frame from the session's last report, so nothing
+ * is asked of the app while it runs; it stands still while paused).
+ */
+@Composable
+private fun LiveMediaStrip(media: RecentsMedia, modifier: Modifier) {
+    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    if (media.playing && media.durationMs > 0) {
+        androidx.compose.runtime.LaunchedEffect(media) {
+            while (true) {
+                androidx.compose.runtime.withFrameMillis { }
+                now = android.os.SystemClock.elapsedRealtime()
+                kotlinx.coroutines.delay(MEDIA_TICK_MS)
+            }
+        }
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.62f))
+            .padding(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val art = media.art
+            if (art != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = art,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(media.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                media.artist?.let {
+                    Text(it, color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (media.durationMs > 0) {
+            val fraction = (media.positionAt(now).toFloat() / media.durationMs).coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.22f)),
+            ) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Color.White))
+            }
+        }
+    }
+}
+
+/** How often the playback bar moves (it is a few pixels wide per second: no need for every frame). */
+private const val MEDIA_TICK_MS = 250L
 
 /** "312 MB" / "1.4 GB" from kilobytes. */
 internal fun formatMemory(kb: Long): String {
@@ -343,9 +410,11 @@ private fun Thumb(picture: ImageBitmap?, app: AppItem?, modifier: Modifier, shap
             val boxAspect = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 1f
             if (thumbNeedsFit(picture.width.toFloat() / picture.height.coerceAtLeast(1), boxAspect)) {
                 // Taken on the other screen (an inner-screen picture in a tall outer card, or the
-                // other way round): the whole picture, over a dimmed fill of itself, instead of
-                // a middle strip with the app's sides cut off.
-                Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = THUMB_FILL_ALPHA })
+                // other way round): the whole picture, instead of a middle strip with the app's
+                // sides cut off. The free space takes the picture's own average colour, so there
+                // is neither a second copy of the picture nor a dark band.
+                val fill = remember(picture) { averageColor(picture) }
+                Box(Modifier.fillMaxSize().background(fill))
                 Image(picture, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             } else {
                 Image(picture, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
@@ -359,7 +428,17 @@ private fun Thumb(picture: ImageBitmap?, app: AppItem?, modifier: Modifier, shap
 /** A picture this much wider or narrower than its card is shown whole ([thumbNeedsFit]). */
 internal const val THUMB_FIT_RATIO = 1.35f
 /** How bright the cropped fill behind a whole picture is. */
-private const val THUMB_FILL_ALPHA = 0.3f
+/** The picture shrunk to one pixel: its average colour, for the free space around it. */
+private fun averageColor(picture: ImageBitmap): Color = org.arkikeskus.launcher.model.catching {
+    // A 1x1 bilinear scale only samples the middle pixels: average an 8x8 grid instead.
+    val source = picture.asAndroidBitmap()
+    val small = android.graphics.Bitmap.createScaledBitmap(source, 8, 8, true)
+    val pixels = IntArray(64).also { small.getPixels(it, 0, 8, 0, 0, 8, 8) }
+    if (small !== source) small.recycle()
+    var r = 0; var g = 0; var b = 0
+    for (p in pixels) { r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF }
+    Color(r / 64, g / 64, b / 64)
+}.getOrDefault(Color(0xFF0E171A))
 
 /**
  * Whether a task picture of [pictureAspect] (width / height) is shown whole in a card of
@@ -379,7 +458,16 @@ internal fun AppBadge(app: AppItem?, size: Dp) {
     }
     val px = with(LocalDensity.current) { size.roundToPx() }
     AsyncImage(
-        model = IconRequest(app, sizePx = px),
+        // The same icon as on home and in the drawer (themed, icon pack, shape).
+        model = IconRequest(
+            app,
+            themed = org.arkikeskus.launcher.ui.component.LocalThemedIcons.current,
+            dark = androidx.compose.foundation.isSystemInDarkTheme(),
+            iconPack = org.arkikeskus.launcher.ui.component.LocalIconPack.current,
+            customIcon = org.arkikeskus.launcher.ui.component.LocalCustomIcons.current[app.key].orEmpty(),
+            sizePx = org.arkikeskus.launcher.model.iconRasterSize(px),
+            shape = org.arkikeskus.launcher.ui.component.LocalIconShape.current,
+        ),
         contentDescription = app.label,
         modifier = Modifier.size(size),
     )
@@ -470,7 +558,7 @@ internal fun NeedsGrant(accent: Color) {
         Text(
             command,
             color = accent, fontFamily = Mono, fontSize = 13.sp,
-            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(CardBg).padding(14.dp),
+            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(CardBg).padding(14.dp),
         )
         Pill(
             text = stringResource(R.string.recents_copy_command),

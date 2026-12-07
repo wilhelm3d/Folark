@@ -1,0 +1,26 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:WidgetSizing.kt:columns &lt; 1 || rows &lt; 1 || width &lt;= 0 || height &lt;= 0 || spanX !in 1..columns || spanY !in 1..rows || x &lt; 0 || y &lt; 0 || x &gt;= width || y &gt;= height</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:DividerStopsHook.kt:DividerStopsHook$val (a, b, c, d0, d1) = rects</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:SettingsSearchProvider.kt:SettingsSearchProvider$(key, action, labelRes, aliasRes)</ID>
+    <ID>EmptyElseBlock:AppMatcher.kt:AppMatcher$if (skipped) return false</ID>
+    <ID>EmptyFunctionBlock:ParallaxSensorManager.kt:ParallaxSensorManager.&lt;no name provided&gt;${}</ID>
+    <ID>ForEachOnRange:HomeEdit.kt:0 until pageCount</ID>
+    <ID>LargeClass:HomeLayoutRepository.kt:HomeLayoutRepository</ID>
+    <ID>LargeClass:SettingsRepositoryTest.kt:SettingsRepositoryTest</ID>
+    <ID>NestedBlockDepth:HomeBootstrap.kt:HomeSeeder$suspend fun seedIfNeeded</ID>
+    <ID>TooManyFunctions:HomeItemDao.kt:HomeItemDao</ID>
+    <ID>TooManyFunctions:HomeLayoutRepository.kt:HomeLayoutRepository</ID>
+    <ID>TooManyFunctions:HomeViewModel.kt:HomeViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:LauncherAppsSource.kt:LauncherAppsSource</ID>
+    <ID>TooManyFunctions:SettingsKeys.kt:Keys</ID>
+    <ID>TooManyFunctions:SettingsRepository.kt:SettingsRepository</ID>
+    <ID>TooManyFunctions:SettingsRepositoryDrawer.kt:org.arkikeskus.launcher.data.SettingsRepositoryDrawer.kt</ID>
+    <ID>TooManyFunctions:SettingsRepositoryRecents.kt:org.arkikeskus.launcher.data.SettingsRepositoryRecents.kt</ID>
+    <ID>TooManyFunctions:SettingsRepositoryTaskbar.kt:org.arkikeskus.launcher.data.SettingsRepositoryTaskbar.kt</ID>
+    <ID>TooManyFunctions:SettingsViewModel.kt:SettingsViewModel : ViewModel</ID>
+    <ID>UtilityClassWithPublicConstructor:RootMain.kt:RootMain</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -11,6 +11,9 @@
     <string name="settings_category_animations_desc">Fluid dynamic motion feedback, fold transitions, launch zoom &amp; page edge bounce</string>
     <string name="settings_profile_outer">Outer display</string>
     <string name="settings_profile_inner">Inner display</string>
+    <!-- The display switch at the top of Settings: short, it sits in half of a narrow side column. -->
+    <string name="settings_profile_outer_short">Outer</string>
+    <string name="settings_profile_inner_short">Inner</string>
     <string name="settings_profile_in_use">in use now</string>
     <string name="settings_profile_outer_hint">These settings apply only to the outer display.</string>
     <string name="settings_profile_inner_hint">These settings apply only to the inner (unfolded) display.</string>
@@ -49,13 +52,13 @@
     <string name="settings_start_quick_recents">Folark\'s Recents</string>
     <string name="settings_start_quick_glass">Liquid Glass everywhere</string>
     <string name="settings_start_quick_popup_notifications">Notifications in long-press menus</string>
-    <string name="settings_start_new">New in 2.1</string>
+    <string name="settings_start_new">New in 2.2</string>
     <string name="settings_start_new_desc">Tap a line to open its settings</string>
-    <string name="settings_start_new_taskbar">Taskbar: pin and reorder on the bar, drop apps on it, a glow when an app starts, new themes and animations</string>
-    <string name="settings_start_new_recents">Recents: split pairs as one card, memory use, drag a card onto the taskbar, apps grow out of their card</string>
-    <string name="settings_start_new_drawer">App drawer: two panes when unfolded, shortcuts under the top result, more settings pages in search, fine A–Z scroll</string>
-    <string name="settings_start_new_split">Split screen: the picker opens beside your app, with a size choice and a glow on the pick</string>
-    <string name="settings_start_new_motion">Animations: Pop and Unfold for opening apps, new Recents entrances</string>
+    <string name="settings_start_new_taskbar">Taskbar: long-press a pinned scene to open it another way, three-app sizes in its split menu, your choice of mark between pinned and recent apps</string>
+    <string name="settings_start_new_recents">Recents: a few open apps stand large in the middle, splits drawn as they are placed, Pin in the card menu, splits added to home</string>
+    <string name="settings_start_new_drawer">App drawer: Compact letters, an A–Z bar that shows which letters have apps, clipboard history that clears itself</string>
+    <string name="settings_start_new_split">Split screen: drag the divider to any size and it stays there, no guide lines (they can be turned on), three apps a third each, scenes keep their sizes</string>
+    <string name="settings_start_new_folders">Folders: shaped and coloured like your icons, the new default</string>
     <string name="settings_tb_group_apps">Apps on the bar</string>
     <string name="settings_tb_group_look">Look &amp; motion</string>
     <string name="settings_tb_group_handles">Pull handles</string>
@@ -66,8 +69,8 @@
     <string name="settings_rc_group_motion">Motion</string>
     <string name="settings_rc_group_split">Split screen from Recents</string>
     <string name="settings_rc_group_root">Root &amp; open apps</string>
-    <string name="settings_start_new_icons">Icons: five more shapes, Own colour and Soft colour themed icons in each app\'s colour, and older icons shaped too</string>
-    <string name="settings_start_new_haptics">Haptics: a feel for opening apps, split screen, closing apps, Recents and dragging, with a strength choice</string>
+    <string name="settings_start_new_icons">Icons: apps without a themed icon get a cut-out one that matches the rest</string>
+    <string name="settings_start_new_live">Live activities: progress runs round the pill instead of a bar</string>
 
     <!-- Settings, sorted anew: categories -->
     <string name="settings_cat_theme">Theme &amp; colours</string>

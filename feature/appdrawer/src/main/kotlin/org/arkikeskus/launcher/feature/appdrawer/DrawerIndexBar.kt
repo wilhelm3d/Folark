@@ -51,6 +51,10 @@ private const val FINE_SCROLL_HOLD_MS = 350L
 /** Finger travel on the bar × this = list scroll, in fine-scroll mode. */
 private const val FINE_SCROLL_SPEED = 2.5f
 
+/** Letters without apps: still clearly dimmer than the others, but readable (about 3:1 or more
+ *  against the panel in dark and light; 0.3 was near 2:1). */
+private const val LetterWithoutApps = 0.6f
+
 /** The heading letter an app is filed under: its first letter, or '#' for digits and symbols. */
 internal fun drawerLetterOf(app: AppItem): Char =
     app.label.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#'
@@ -200,7 +204,7 @@ internal fun DrawerIndexBar(
                         color = when {
                             selectedLetter == char -> LocalAccent.current
                             available == null || char in available -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LetterWithoutApps)
                         },
                     )
                 }
@@ -246,7 +250,7 @@ internal fun DrawerIndexBar(
                         color = when {
                             selectedLetter == char -> LocalAccent.current
                             available == null || char in available -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LetterWithoutApps)
                         },
                     )
                 }

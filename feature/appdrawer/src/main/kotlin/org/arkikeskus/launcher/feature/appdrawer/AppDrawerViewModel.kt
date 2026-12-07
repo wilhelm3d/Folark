@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.data.AppRepository
@@ -68,12 +69,14 @@ data class AppDrawerUiState(
     val homeKeys: Set<String> = emptySet(),
     val showLabels: Boolean = true,
     val showSearch: Boolean = true,
-    val badges: Map<String, Int> = emptyMap(),
     val showNotificationDots: Boolean = true,
     val notificationDotCount: Boolean = true,
     val notificationDotScale: Float = 1f,
     val useThemedIcons: Boolean = false,
     val iconPackPackage: String = "",
+    /** How themed icons are drawn (null: not themed, or an icon pack takes over), for "Like icons" folders. */
+    val themedIconStyle: org.arkikeskus.launcher.model.ThemedStyle? = null,
+    val folderTheme: org.arkikeskus.launcher.model.FolderTheme = org.arkikeskus.launcher.model.FolderTheme.ICONS,
     val iconShape: IconShape = IconShape.SYSTEM,
     val calc: SearchResult.Calculation? = null,
     val settingResults: List<SearchResult.Setting> = emptyList(),
@@ -114,7 +117,6 @@ data class AppDrawerUiState(
     val showFrequentApps: Boolean = false,
     /** Settings ▸ App drawer ▸ Clipboard row. */
     val clipboardRow: Boolean = false,
-    val frequentApps: List<AppItem> = emptyList(),
     val appLabelTextScale: Float = 1f,
     /** Labels may wrap onto a second line (Settings ▸ App drawer ▸ Two-line labels). */
     val twoLineLabels: Boolean = true,
@@ -155,7 +157,7 @@ class AppDrawerViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val settingsRepository: SettingsRepository,
     private val homeLayoutRepository: HomeLayoutRepository,
-    notificationBadgeRepository: NotificationBadgeRepository,
+    private val notificationBadgeRepository: NotificationBadgeRepository,
     private val searchAggregator: SearchAggregator,
     private val appUsageRepository: org.arkikeskus.launcher.data.AppUsageRepository,
     private val splitCoordinator: org.arkikeskus.launcher.data.SplitCoordinator,
@@ -165,6 +167,49 @@ class AppDrawerViewModel @Inject constructor(
     fun setScreenType(type: ScreenType) { _screenType.value = type }
 
     private val query = MutableStateFlow("")
+
+    /**
+     * Notification badges, in a flow of their own. They change with every notification, and folding
+     * them into [AppDrawerUiState] would rebuild that ~80-field state (and recompose every drawer
+     * consumer) each time.
+     */
+    val badges: StateFlow<Map<String, Int>> = notificationBadgeRepository.badges
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** The apps the drawer shows right now, so the most-used row need not rebuild the drawer state. */
+    private val shownApps = MutableStateFlow<List<AppItem>>(emptyList())
+
+    /**
+     * The most-used row, in a flow of its own: app usage is written on every launch, and a new
+     * [AppDrawerUiState] for that would recompose the whole drawer for a row that changes rarely.
+     */
+    val frequentApps: StateFlow<List<AppItem>> = combine(
+        shownApps,
+        _screenType.flatMapLatest { screen ->
+            settingsRepository.settings(screen).map { it.drawer.showFrequentApps to it.drawer.columns }
+        }.distinctUntilChanged(),
+        query.map { it.isBlank() }.distinctUntilChanged(),
+        appUsageRepository.usage,
+    ) { apps, drawer, idle, usage ->
+        val (show, columns) = drawer
+        // Only the idle drawer gets a "most used" row; search keeps its own relevance order.
+        if (!show || !idle) {
+            emptyList()
+        } else {
+            val now = System.currentTimeMillis()
+            apps.mapNotNull { app ->
+                usage[app.key]?.let { app to org.arkikeskus.launcher.data.AppUsageRepository.currentScore(it, now) }
+            }
+                .filter { it.second > 0f }
+                .sortedWith(
+                    compareByDescending<Pair<AppItem, Float>> { it.second }
+                        // A comparator, not `lowercase()`: a selector runs once per comparison.
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.label },
+                )
+                .take(columns) // one row = drawerColumns; reacts to the icon-count setting
+                .map { it.first }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The open drawer tab: a drawer folder's id, or null for "All". */
     private val selectedTab = MutableStateFlow<Long?>(null)
@@ -229,6 +274,8 @@ class AppDrawerViewModel @Inject constructor(
             notificationDotScale = settings.dots.scale,
             useThemedIcons = settings.icons.useThemedIcons,
             iconPackPackage = settings.icons.iconPack,
+            themedIconStyle = settings.icons.themedIconStyle.takeIf { settings.icons.useThemedIcons && settings.icons.iconPack.isBlank() },
+            folderTheme = settings.folders.theme,
             iconShape = settings.icons.shape,
             desktopLocked = settings.home.desktopLocked,
             floatingLaunchEnabled = settings.launch.floatingEnabled,
@@ -278,9 +325,7 @@ class AppDrawerViewModel @Inject constructor(
             dpiAppDrawer = settings.appearance.dpiAppDrawer,
             innerSidebarAppDrawer = settings.drawer.innerSidebar,
         )
-    } }.combine(notificationBadgeRepository.badges) { state, badges ->
-        state.copy(badges = badges)
-    }.combine(settingsRepository.hiddenApps) { state, hidden ->
+    } }.combine(settingsRepository.hiddenApps) { state, hidden ->
         // Hide selected apps from the drawer (also excludes them from search results); they are
         // kept apart for "Hidden apps" at the end of the list.
         if (hidden.isEmpty()) {
@@ -318,7 +363,7 @@ class AppDrawerViewModel @Inject constructor(
                 }
             } else {
                 val byKey = state.apps.associateBy { it.key }
-                open.appKeys.mapNotNull { byKey[it] }
+                open.appKeys.mapNotNull { byKey[it] }.sortedWith(compareBy(java.lang.String.CASE_INSENSITIVE_ORDER) { it.label })
             }
             // The folder list is kept in tab mode too: the tab menu and the folder popover look
             // folders up here, even though no tiles are drawn for them.
@@ -354,26 +399,7 @@ class AppDrawerViewModel @Inject constructor(
                 actionResults = results.actions,
             )
         }
-    }.combine(appUsageRepository.usage) { state, usage ->
-        // Only the idle drawer gets a "most used" row; search keeps its own relevance order.
-        if (!state.showFrequentApps || state.query.isNotBlank()) {
-            state
-        } else {
-            val now = System.currentTimeMillis()
-            val ranked = state.apps
-                .mapNotNull { app ->
-                    usage[app.key]?.let { app to org.arkikeskus.launcher.data.AppUsageRepository.currentScore(it, now) }
-                }
-                .filter { it.second > 0f }
-                .sortedWith(
-                    compareByDescending<Pair<AppItem, Float>> { it.second }
-                        .thenBy { it.first.label.lowercase() },
-                )
-                .take(state.columns) // one row = drawerColumns; reacts to the icon-count setting
-                .map { it.first }
-            state.copy(frequentApps = ranked)
-        }
-    }.stateIn(
+    }.onEach { shownApps.value = it.apps }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AppDrawerUiState(),
@@ -492,6 +518,15 @@ class AppDrawerViewModel @Inject constructor(
         if (settingsRepository.removeAppFromDrawerFolder(id, key) == 0) {
             settingsRepository.deleteDrawerFolder(id)
         }
+    }
+
+    /**
+     * Takes [key] out of the folder and leaves the folder in place even when that empties it. The tab
+     * editor uses this so a tab does not vanish under the finger mid-edit; it is removed when the
+     * sheet is done if it was left empty.
+     */
+    fun removeAppFromDrawerFolderKeepingTab(id: Long, key: String) = viewModelScope.launch {
+        settingsRepository.removeAppFromDrawerFolder(id, key)
     }
 
     /** Creates a folder and hands its new id back, so the drawer can open it at once. */

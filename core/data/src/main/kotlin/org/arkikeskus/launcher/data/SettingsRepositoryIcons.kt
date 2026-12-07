@@ -27,7 +27,7 @@ suspend fun SettingsRepository.setIconSizeScale(value: Float, screenType: Screen
         value.coerceIn(LauncherSettings.MIN_ICON_SIZE_SCALE, LauncherSettings.MAX_ICON_SIZE_SCALE)
 }
 suspend fun SettingsRepository.setFolderShape(value: FolderShape, screenType: ScreenType = ScreenType.OUTER) = edit { it[Keys.folderShape(screenType)] = value.stored }
-suspend fun SettingsRepository.setFolderTheme(value: FolderTheme, screenType: ScreenType = ScreenType.OUTER) = edit { it[Keys.folderTheme(screenType)] = value.stored }
+suspend fun SettingsRepository.setFolderTheme(value: FolderTheme, screenType: ScreenType = ScreenType.OUTER) = edit { it[Keys.folderColour(screenType)] = value.stored }
 suspend fun SettingsRepository.setFolderPreview(value: FolderPreview, screenType: ScreenType = ScreenType.OUTER) = edit { it[Keys.folderPreview(screenType)] = value.stored }
 suspend fun SettingsRepository.setFolderOpenColumns(value: Int, screenType: ScreenType = ScreenType.OUTER) = edit {
     it[Keys.folderOpenColumns(screenType)] =

@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.AppPair
 import org.arkikeskus.launcher.model.IconEpochs
+import org.arkikeskus.launcher.model.IconTint
 import org.arkikeskus.launcher.model.AppOpenAnimation
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.SizeChoice
@@ -55,16 +56,6 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 import org.arkikeskus.launcher.model.catching
-
-/** ActivityOptions' bundle key for the launch windowing mode, and WindowConfiguration's freeform value. */
-private const val KEY_LAUNCH_WINDOWING_MODE = "android.activity.windowingMode"
-private const val WINDOWING_MODE_FREEFORM = 5
-
-// Motorola's pop-up window, as Motorola's ActivityOptions stores it (FLAG_INHERITABLE_MOTO_GLOBAL_FREEFORM).
-private const val KEY_MOTO_FLAGS = "key_moto_flags"
-private const val MOTO_FLAG_GLOBAL_FREEFORM = 1048576
-private const val KEY_MOTO_POPUP_DEFAULT_BOUNDS = "android.globalfreeform.use_default_bounds"
-
 /** Pure decision behind [LauncherAppsSource.isAppInstalled]; [profile] is the profile lookup's outcome. */
 internal fun <U : Any> installVerdict(profile: Result<U?>, appInfo: (U) -> Result<*>): Boolean {
     // A lookup that THREW is not a removed profile: only a successful null answer is definitive.
@@ -121,6 +112,7 @@ class LauncherAppsSource @Inject constructor(
     private val imageLoader: Provider<ImageLoader>,
 ) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val launchOptions = LaunchOptions(context)
     private val userManager = context.getSystemService(UserManager::class.java)
 
     /** Package names from LauncherApps callbacks — lets feature-layer caches (e.g. resolved pinned
@@ -200,6 +192,8 @@ class LauncherAppsSource @Inject constructor(
 
         fun packageEvent(vararg packageNames: String, iconsMayHaveChanged: Boolean = false) {
             packageNames.forEach { _packageEvents.tryEmit(it) }
+            // An update/removal can change an activity's icon, label or install path.
+            forgetActivityInfos(packageNames)
             // An updated/replaced package bumps its icon epoch: the epoch is in the Coil model/cache
             // key, so the changed app's icon re-fetches everywhere — including AsyncImages already on
             // screen (dock, open home page, drawer top), which only re-launch when the model changes.
@@ -278,6 +272,9 @@ class LauncherAppsSource @Inject constructor(
                 launcherApps.getActivityList(null, user)
             }.getOrElse { emptyList() }
             val userApps = list.map { info ->
+                // The scan already has every ActivityInfo: remember them, so loading the icons
+                // afterwards does not re-query the profile once per icon and per size.
+                rememberActivityInfo(info)
                 AppItem(
                     packageName = info.componentName.packageName,
                     className = info.componentName.className,
@@ -288,25 +285,20 @@ class LauncherAppsSource @Inject constructor(
                     isArchived = if (Build.VERSION.SDK_INT >= 35) info.applicationInfo.isArchived else false,
                 )
             }.toMutableList()
-            if (!isPrivate && user == Process.myUserHandle()) {
-                catching {
-                    val pInfo = context.packageManager.getPackageInfo("com.motorola.smartmode", 0)
-                    if (pInfo.applicationInfo?.enabled == true) {
-                        userApps.add(
-                            AppItem(
-                                packageName = "com.motorola.smartmode",
-                                className = "com.motorola.smartmode.ui.activities.HomePageActivity",
-                                user = user,
-                                userSerial = serial,
-                                label = "Smart Rules",
-                                privateProfile = false,
-                            ),
-                        )
-                    }
-                }
+            if (!isPrivate && user == Process.myUserHandle() && smartModeAvailable()) {
+                userApps.add(
+                    AppItem(
+                        packageName = SMART_MODE_PACKAGE,
+                        className = "com.motorola.smartmode.ui.activities.HomePageActivity",
+                        user = user,
+                        userSerial = serial,
+                        label = "Smart Rules",
+                        privateProfile = false,
+                    ),
+                )
             }
             userApps
-        }.sortedBy { it.label.lowercase() }
+        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         _privateSpace.value = privateSpace
         return apps
     }
@@ -324,9 +316,9 @@ class LauncherAppsSource @Inject constructor(
         val fromIcon = animation == AppOpenAnimation.ICON || animation == AppOpenAnimation.REVEAL
         val origin = if (fromIcon) LaunchOrigin.take() else null
         val options = if (origin != null) {
-            fromIconOptions(origin.first, origin.second, reveal = animation == AppOpenAnimation.REVEAL)
+            launchOptions.fromIconOptions(origin.first, origin.second, reveal = animation == AppOpenAnimation.REVEAL)
         } else {
-            openOptions(animation, speed)
+            launchOptions.openOptions(animation, speed)
         }
         catching {
             launcherApps.startMainActivity(appItem.componentName, appItem.user, origin?.second, options)
@@ -336,48 +328,6 @@ class LauncherAppsSource @Inject constructor(
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent, options)
         }
-    }
-
-    /** The app's window grows out of the icon at [bounds] (on screen), measured from [view]; with
-     *  [reveal] it is uncovered from there instead (a clip that widens to the full window). */
-    private fun fromIconOptions(view: android.view.View, bounds: Rect, reveal: Boolean = false): Bundle? = catching {
-        val at = IntArray(2)
-        view.getLocationOnScreen(at)
-        val x = bounds.left - at[0]
-        val y = bounds.top - at[1]
-        if (reveal) {
-            ActivityOptions.makeClipRevealAnimation(view, x, y, bounds.width(), bounds.height()).toBundle()
-        } else {
-            ActivityOptions.makeScaleUpAnimation(view, x, y, bounds.width(), bounds.height()).toBundle()
-        }
-    }.getOrNull()
-
-    /**
-     * Launch options for the chosen app-open animation; null leaves it to the system. View
-     * animations have fixed lengths, so the speed setting picks one of three prepared sets.
-     */
-    private fun openOptions(animation: AppOpenAnimation, speed: Float): Bundle? {
-        val tier = when {
-            speed >= 1.4f -> 0
-            speed <= 0.75f -> 2
-            else -> 1
-        }
-        val enter = when (animation) {
-            AppOpenAnimation.ZOOM ->
-                intArrayOf(R.anim.folark_open_zoom_fast, R.anim.folark_open_zoom_normal, R.anim.folark_open_zoom_slow)[tier]
-            AppOpenAnimation.SLIDE ->
-                intArrayOf(R.anim.folark_open_slide_fast, R.anim.folark_open_slide_normal, R.anim.folark_open_slide_slow)[tier]
-            AppOpenAnimation.FADE ->
-                intArrayOf(R.anim.folark_open_fade_fast, R.anim.folark_open_fade_normal, R.anim.folark_open_fade_slow)[tier]
-            AppOpenAnimation.POP ->
-                intArrayOf(R.anim.folark_open_pop_fast, R.anim.folark_open_pop_normal, R.anim.folark_open_pop_slow)[tier]
-            AppOpenAnimation.UNFOLD ->
-                intArrayOf(R.anim.folark_open_unfold_fast, R.anim.folark_open_unfold_normal, R.anim.folark_open_unfold_slow)[tier]
-            AppOpenAnimation.NONE -> return ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
-            else -> return null
-        }
-        val exit = intArrayOf(R.anim.folark_open_hold_fast, R.anim.folark_open_hold_normal, R.anim.folark_open_hold_slow)[tier]
-        return ActivityOptions.makeCustomAnimation(context, enter, exit).toBundle()
     }
 
     /**
@@ -392,86 +342,7 @@ class LauncherAppsSource @Inject constructor(
         appItem: AppItem,
         size: SizeChoice = SizeChoice.MEDIUM,
     ): Result<Unit> = catching {
-        launcherApps.startMainActivity(appItem.componentName, appItem.user, null, floatingOptions(size))
-    }
-
-    /** Launch options for a floating window: a Motorola pop-up where possible, else Folark's own. */
-    private fun floatingOptions(size: SizeChoice): Bundle {
-        motoPopupOptions()?.let { return it }
-        return plainFloatingOptions(size)
-    }
-
-    /**
-     * Motorola's pop-up window, as its own launcher asks for it: freeform mode plus Motorola's
-     * global-freeform flag, placed and sized by the system. Motorola's ActivityOptions keeps its
-     * flags as a plain number under "key_moto_flags" and the default-place switch under
-     * "android.globalfreeform.use_default_bounds", so both go straight into the options. Null on
-     * phones without Motorola's pop-up windows.
-     */
-    private fun motoPopupOptions(): Bundle? {
-        val available = motoPopupAvailable ?: MotoPopup.isAvailable(context).also { motoPopupAvailable = it }
-        if (!available) return null
-        return ActivityOptions.makeBasic().toBundle().apply {
-            putInt(KEY_LAUNCH_WINDOWING_MODE, WINDOWING_MODE_FREEFORM)
-            putInt(KEY_MOTO_FLAGS, MOTO_FLAG_GLOBAL_FREEFORM)
-            putBoolean(KEY_MOTO_POPUP_DEFAULT_BOUNDS, true)
-        }
-    }
-
-    private var motoPopupAvailable: Boolean? = null
-
-    /** Launch options for a centred freeform window of the chosen [size] on the current display. */
-    private fun plainFloatingOptions(size: SizeChoice): Bundle {
-        val screen = currentScreenSize()
-        val width = screen.x
-        val height = screen.y
-        // A wide (unfolded) display gets a phone-shaped window; a narrow one a shorter, near-full-width one.
-        val wide = width > height * 0.85f
-        val factor = when (size) {
-            SizeChoice.SMALL -> 0.78f
-            SizeChoice.LARGE -> 1.22f
-            else -> 1f
-        }
-        val density = context.resources.displayMetrics.density
-        val margin = (16 * density).toInt()
-        val usableTop = systemBarHeight("status_bar_height") + margin
-        val usableBottom = height - systemBarHeight("navigation_bar_height") - margin
-        val usableHeight = (usableBottom - usableTop).coerceAtLeast(height / 2)
-        val windowWidth = (width * ((if (wide) 0.46f else 0.82f) * factor).coerceAtMost(0.9f)).toInt()
-        val windowHeight = (usableHeight * ((if (wide) 0.8f else 0.62f) * factor).coerceAtMost(0.9f)).toInt()
-        val left = (width - windowWidth) / 2
-        val top = usableTop + (usableHeight - windowHeight) / 2
-        val options = ActivityOptions.makeBasic()
-            .setLaunchBounds(Rect(left, top, left + windowWidth, top + windowHeight))
-            .toBundle()
-        options.putInt(KEY_LAUNCH_WINDOWING_MODE, WINDOWING_MODE_FREEFORM)
-        return options
-    }
-
-    /** A system bar's height from the system's own dimensions, or a safe guess. */
-    private fun systemBarHeight(name: String): Int {
-        val res = context.resources
-        @Suppress("DiscouragedApi")
-        val id = res.getIdentifier(name, "dimen", "android")
-        return if (id > 0) res.getDimensionPixelSize(id) else (48 * res.displayMetrics.density).toInt()
-    }
-
-    /**
-     * The real size of the screen right now, in pixels. The app context's own metrics can lag a fold
-     * or still describe the other screen; the display itself always has the current size.
-     */
-    private fun currentScreenSize(): Point {
-        val size = Point()
-        catching {
-            val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-            @Suppress("DEPRECATION")
-            display?.getRealSize(size)
-        }
-        if (size.x <= 0 || size.y <= 0) {
-            val metrics = context.resources.displayMetrics
-            size.set(metrics.widthPixels, metrics.heightPixels)
-        }
-        return size
+        launcherApps.startMainActivity(appItem.componentName, appItem.user, null, launchOptions.floatingOptions(size))
     }
 
     /** Whether the one-time split-screen grant was given (see [ShellSplit]). */
@@ -508,7 +379,7 @@ class LauncherAppsSource @Inject constructor(
     /** Opens the optional third app of [pair] in a floating window over the split pair. */
     fun launchAppPairThird(pair: AppPair, size: SizeChoice): Result<Unit> = catching {
         launcherApps.startMainActivity(
-            pair.app3ComponentName, userForSerial(pair.app3UserSerial), null, floatingOptions(size),
+            pair.app3ComponentName, userForSerial(pair.app3UserSerial), null, launchOptions.floatingOptions(size),
         )
     }
 
@@ -581,25 +452,71 @@ class LauncherAppsSource @Inject constructor(
     ): Drawable? = catching {
         // The user's own pick for this app ("pack|drawable") wins over the pack-wide and themed
         // styles; if its pack or drawable is gone, the normal resolution below still applies.
-        if (customIcon.isNotBlank()) {
+        // A glyph colour of its own ("tint|#RRGGBB") only colours the themed icon below.
+        val glyph = IconTint.parse(customIcon)
+        if (customIcon.isNotBlank() && glyph == null) {
             val pack = customIcon.substringBefore('|')
             val name = customIcon.substringAfter('|', "")
             if (name.isNotEmpty()) iconPacks.get(pack)?.getDrawable(name)?.let { return@catching it }
         }
-        val info = launcherApps.getActivityList(appItem.packageName, appItem.user)
-            .firstOrNull { it.componentName.className == appItem.className }
-            ?: return@catching null
+        val info = activityInfoFor(appItem) ?: return@catching null
         // A selected icon pack overrides themed icons: use the pack's drawable if it maps this app,
         // otherwise fall through to the normal icon below.
         if (iconPack.isNotBlank()) {
             iconPacks.get(iconPack)?.getIcon(appItem.componentName)?.let { return@catching it }
         } else if (themed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            themedIcon(info, dark)?.let { return@catching it }
+            themedIcon(info, dark, glyph)?.let { return@catching it }
             // Settings ▸ Theme all icons: an app without a themed icon gets one made from its own.
-            if (forceThemedIcons) forcedThemedIcon(info, dark)?.let { return@catching it }
+            if (forceThemedIcons) forcedThemedIcon(info, dark, glyph)?.let { return@catching it }
         }
         info.getBadgedIcon(0)
     }.getOrNull()
+
+    /**
+     * Launcher activities by (package, profile, class), filled by the app scan and used by
+     * [loadIcon]. Icons are resolved at several sizes, each a separate fetch: without this cache
+     * every fetch did a `getActivityList` Binder round-trip and then threw the list away, which is
+     * the most expensive thing a drawer scroll did.
+     */
+    private val activityInfos = android.util.LruCache<String, LauncherActivityInfo>(ACTIVITY_INFO_CACHE)
+
+    private fun activityInfoKey(packageName: String, user: UserHandle, className: String) =
+        "$packageName#${user.hashCode()}#$className"
+
+    private fun rememberActivityInfo(info: LauncherActivityInfo) {
+        activityInfos.put(
+            activityInfoKey(info.componentName.packageName, info.user, info.componentName.className),
+            info,
+        )
+    }
+
+    private fun activityInfoFor(appItem: AppItem): LauncherActivityInfo? {
+        val key = activityInfoKey(appItem.packageName, appItem.user, appItem.className)
+        activityInfos.get(key)?.let { return it }
+        val info = catching { launcherApps.getActivityList(appItem.packageName, appItem.user) }
+            .getOrNull()?.firstOrNull { it.componentName.className == appItem.className } ?: return null
+        activityInfos.put(key, info)
+        return info
+    }
+
+    /** Drops the remembered activities of [packageNames] (an update may change any of their fields). */
+    private fun forgetActivityInfos(packageNames: Array<out String>) {
+        if (packageNames.any { it == SMART_MODE_PACKAGE }) smartModeEnabled = null
+        if (activityInfos.size() == 0) return
+        val keys = activityInfos.snapshot().keys
+        for (pkg in packageNames) {
+            val prefix = "$pkg#"
+            keys.filter { it.startsWith(prefix) }.forEach { activityInfos.remove(it) }
+        }
+    }
+
+    /** Motorola's Smart Rules app, probed once per process instead of on every app scan. */
+    @Volatile
+    private var smartModeEnabled: Boolean? = null
+
+    private fun smartModeAvailable(): Boolean = smartModeEnabled ?: catching {
+        context.packageManager.getPackageInfo(SMART_MODE_PACKAGE, 0).applicationInfo?.enabled == true
+    }.getOrDefault(false).also { smartModeEnabled = it }
 
     /** Mirrors Settings ▸ Theme all icons (kept current by AppRepository). */
     @Volatile
@@ -620,21 +537,40 @@ class LauncherAppsSource @Inject constructor(
      * mask and foreground scaling for us.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun themedIcon(info: LauncherActivityInfo, dark: Boolean): Drawable? {
-        val adaptive = info.getIcon(0) as? AdaptiveIconDrawable ?: return null
+    private fun themedIcon(info: LauncherActivityInfo, dark: Boolean, glyph: Int? = null): Drawable? =
+        info.getIcon(0)?.let { themedIcon(it, dark, colorKey(info), glyph) }
+
+    /** [icon]'s monochrome layer as a themed icon (colours read under [key]), or null without one. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun themedIcon(icon: Drawable, dark: Boolean, key: String, glyph: Int? = null): Drawable? {
+        val adaptive = icon as? AdaptiveIconDrawable ?: return null
         val mono = (adaptive.monochrome ?: return null).mutate()
-        val colors = themedColors(dark, adaptive, colorKey(info))
-        mono.setTint(styleForeground(colors))
+        val colors = withGlyph(themedColors(dark, adaptive, key), glyph)
+        mono.setTint(styleForeground(colors, glyph))
         return AdaptiveIconDrawable(styleBackground(colors), mono)
     }
 
+    /**
+     * A pinned shortcut's [icon] in the themed style, as an app's would be: its monochrome layer
+     * when it has one, else (with Theme all icons on) one made from its artwork; null leaves it as
+     * it is. [key] names the shortcut, for the Own and Soft styles' colour.
+     */
+    fun themedShortcutIcon(icon: Drawable, dark: Boolean, key: String): Drawable? = catching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@catching null
+        themedIcon(icon, dark, key) ?: if (forceThemedIcons) forcedThemedIcon(icon, dark, key) else null
+    }.getOrNull()
+
+    /** The themed (plate, glyph) [colors] with an app's own [glyph] colour, when it has one. */
+    private fun withGlyph(colors: Pair<Int, Int>, glyph: Int?): Pair<Int, Int> =
+        if (glyph == null) colors else colors.first to (glyph or (0xFF shl 24))
+
     /** The glyph colour of the chosen themed style, from its (plate, glyph) [colors]. */
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun styleForeground(colors: Pair<Int, Int>): Int {
+    private fun styleForeground(colors: Pair<Int, Int>, glyph: Int? = null): Int {
         val (bg, fg) = colors
         return when (themedIconStyle) {
             ThemedStyle.INVERTED -> bg
-            ThemedStyle.GLASS -> Color.argb(242, 255, 255, 255)
+            ThemedStyle.GLASS -> glyph ?: Color.argb(242, 255, 255, 255)
             else -> fg
         }
     }
@@ -671,11 +607,15 @@ class LauncherAppsSource @Inject constructor(
      * the app keeps its normal icon.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun forcedThemedIcon(info: LauncherActivityInfo, dark: Boolean): Drawable? {
-        val icon = info.getIcon(0) ?: return null
+    private fun forcedThemedIcon(info: LauncherActivityInfo, dark: Boolean, glyph: Int? = null): Drawable? =
+        info.getIcon(0)?.let { forcedThemedIcon(it, dark, colorKey(info), glyph) }
+
+    /** [icon] made into a themed icon from its own artwork (colours read under [key]); see above. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun forcedThemedIcon(icon: Drawable, dark: Boolean, key: String, glyph: Int? = null): Drawable? {
         val adaptive = icon as? AdaptiveIconDrawable
         val edge = FORCED_ICON_EDGE
-        val colors = themedColors(dark, icon, colorKey(info))
+        val colors = withGlyph(themedColors(dark, icon, key), glyph)
         val (themeBg, themeFg) = colors
         fun luminance(c: Int): Int = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
 
@@ -722,8 +662,8 @@ class LauncherAppsSource @Inject constructor(
         var solidLuminance = 0L
         for (c in pixels) if (Color.alpha(c) > 200) { solid++; solidLuminance += luminance(c) }
         val coverage = solid.toFloat() / pixels.size
-        val tint = styleForeground(colors) and 0x00FFFFFF
-        val tintAlpha = Color.alpha(styleForeground(colors))
+        val tint = styleForeground(colors, glyph) and 0x00FFFFFF
+        val tintAlpha = Color.alpha(styleForeground(colors, glyph))
 
         if (coverage < SILHOUETTE_MAX_COVERAGE) {
             // A small logo on nothing: its own shape is the glyph.
@@ -835,6 +775,9 @@ class LauncherAppsSource @Inject constructor(
 }
 
 private const val SPLIT_FIND_TRIES = 10
+/** Remembered launcher activities (a few hundred bytes each) — one per installed activity. */
+private const val ACTIVITY_INFO_CACHE = 512
+private const val SMART_MODE_PACKAGE = "com.motorola.smartmode"
 /** Apps whose colour is remembered (a few bytes each). */
 private const val APP_COLOR_CACHE = 512
 private const val APP_COLOR_PREFS = "folark_app_colors"

@@ -79,8 +79,7 @@ internal fun StackTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     val list = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.5f else 0.9f) * env.sizeScale()).coerceIn(180.dp, maxWidth * 0.95f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.5f, narrowShare = 0.9f, min = 180.dp, maxShare = 0.95f)
         val pictureHeight = (cardWidth / aspect * 0.8f).coerceAtMost(maxHeight * 0.6f)
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -134,8 +133,7 @@ internal fun ArcTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     val list = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.4f else 0.68f) * env.sizeScale()).coerceIn(150.dp, maxWidth * 0.9f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.4f, narrowShare = 0.68f, min = 150.dp, maxShare = 0.9f)
         val pictureHeight = (cardWidth / aspect).coerceAtMost(maxHeight * 0.6f)
         LazyRow(
             Modifier.fillMaxSize(),
@@ -227,8 +225,7 @@ internal fun PortraitTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     val list = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.5f else 0.8f) * env.sizeScale()).coerceIn(200.dp, maxWidth * 0.92f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.5f, narrowShare = 0.8f, min = 200.dp, maxShare = 0.92f)
         val pictureHeight = (cardWidth / aspect).coerceAtMost(maxHeight * 0.74f)
         LazyRow(
             Modifier.fillMaxSize(),
@@ -252,8 +249,7 @@ internal fun SpotlightTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     val list = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.46f else 0.74f) * env.sizeScale()).coerceIn(190.dp, maxWidth * 0.9f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.46f, narrowShare = 0.74f, min = 190.dp, maxShare = 0.9f)
         val pictureHeight = (cardWidth / aspect).coerceAtMost(maxHeight * 0.7f)
         LazyRow(
             Modifier.fillMaxSize(),
@@ -277,8 +273,7 @@ internal fun GalleryTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     val list = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.44f else 0.82f) * env.sizeScale()).coerceIn(220.dp, maxWidth * 0.92f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.44f, narrowShare = 0.82f, min = 220.dp, maxShare = 0.92f)
         val pictureHeight = (cardWidth / aspect).coerceAtMost(maxHeight * 0.8f)
         LazyRow(
             Modifier.fillMaxSize(),
@@ -286,7 +281,7 @@ internal fun GalleryTheme(cards: List<RecentsCard>, env: RecentsEnv) {
             flingBehavior = rememberSnapFlingBehavior(list),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(horizontal = edgeMarginWide(wide)),
+            contentPadding = PaddingValues(horizontal = edgeMarginWide(!env.coverScreen)),
         ) {
             itemsIndexed(cards, key = { _, c -> c.key }) { index, card ->
                 SwitcherCard(card, env, index, cards.size, cardWidth, pictureHeight, 28.dp, centered = false)

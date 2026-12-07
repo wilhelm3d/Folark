@@ -1,5 +1,15 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.data.Haptics
+import kotlin.math.roundToInt
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextOverflow
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -60,7 +70,7 @@ import org.arkikeskus.launcher.ui.expressive.ExpressivePalette
 import org.arkikeskus.launcher.ui.expressive.LocalExpressivePalette
 import kotlin.math.abs
 
-/** True when the settings use the Studio look (Settings ▸ Appearance ▸ Settings look). */
+/** True when the settings use the Studio look (Settings â¸ Appearance â¸ Settings look). */
 internal val LocalSettingsStudio = staticCompositionLocalOf { false }
 
 /** The Studio look: dark charcoal, whatever the system theme. */
@@ -129,7 +139,7 @@ internal fun ExpressiveCategoryContainer(
                     Text(
                         text = if (studio) title.uppercase() else title,
                         color = palette.text,
-                        fontSize = if (studio) 14.5.sp else 19.sp,
+                        fontSize = if (studio) 14.sp else 20.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = if (studio) 1.2.sp else (-0.2).sp,
                     )
@@ -137,7 +147,7 @@ internal fun ExpressiveCategoryContainer(
                         Text(
                             text = subtitle,
                             color = palette.dim,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
                     }
@@ -180,8 +190,8 @@ internal fun ExpressiveSwitchRow(
         modifier = modifier
             .searchFocus(title)
             .fillMaxWidth()
-            // The whole row toggles, not just the small switch — easier to hit on a outer screen.
-            .clip(RoundedCornerShape(14.dp))
+            // The whole row toggles, not just the small switch â easier to hit on a outer screen.
+            .clip(RoundedCornerShape(16.dp))
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -200,7 +210,7 @@ internal fun ExpressiveSwitchRow(
             Text(
                 text = title,
                 color = palette.text,
-                fontSize = 15.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -263,7 +273,7 @@ internal fun ExpressiveStepperRow(
         Text(
             text = title,
             color = palette.text,
-            fontSize = 15.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
         )
@@ -321,6 +331,9 @@ private fun ExpressiveStepButton(
 private const val SLIDER_WRITE_INTERVAL_MS = 120L
 private const val DRAG_VALUE_HOLD_MS = 400L
 
+/** Slider steps that tick while dragging: tenths of the range. */
+private const val SLIDER_TICKS = 10f
+
 /** Expressive Setting Slider Row */
 @Composable
 internal fun ExpressiveSliderRow(
@@ -345,6 +358,19 @@ internal fun ExpressiveSliderRow(
     var dragging by remember { mutableStateOf(false) }
     var lastWrite by remember { mutableLongStateOf(0L) }
     LaunchedEffect(value) { if (!dragging) thumb = value }
+    // A tick at each tenth of the range (the ends included) while the thumb is dragged.
+    val tickContext = LocalContext.current
+    val range by rememberUpdatedState(valueRange)
+    LaunchedEffect(Unit) {
+        var last = -1
+        snapshotFlow {
+            val span = range.endInclusive - range.start
+            if (!dragging || span <= 0f) -1 else (((thumb - range.start) / span) * SLIDER_TICKS).roundToInt()
+        }.collect { step ->
+            if (step >= 0 && last >= 0 && step != last) Haptics.play(tickContext, Haptics.Event.TICK)
+            last = step
+        }
+    }
     if (onDragValue != null) {
         // After the drag: drop the preview value once the saved one matches it (at once), or after
         // a moment if the write never comes back (an out-of-range value, a failed write).
@@ -382,7 +408,7 @@ internal fun ExpressiveSliderRow(
                 Text(
                     text = title,
                     color = palette.text,
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -390,9 +416,9 @@ internal fun ExpressiveSliderRow(
                 Text(
                     text = valueDisplay,
                     color = Accent,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LauncherFontFamily.Monospace,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(Accent.copy(alpha = 0.14f))
@@ -402,7 +428,7 @@ internal fun ExpressiveSliderRow(
                 Text(
                     text = valueDisplay,
                     color = Accent,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -474,14 +500,14 @@ internal fun ExpressiveActionItem(
             Text(
                 text = title,
                 color = Accent,
-                fontSize = 15.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
             if (description.isNotBlank()) {
                 Text(
                     text = description,
                     color = palette.dim,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                 )
             }
             if (shared) ScopeBadge(modifier = Modifier.padding(top = 3.dp))
@@ -530,18 +556,19 @@ internal fun <T> ExpressiveSegmentedControl(
                 Text(
                     text = title,
                     color = palette.text,
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
         }
 
-        // Up to three options sit in one row; more wrap into rows of two, because four labels in a
-        // single row do not fit a narrow outer screen (they wrapped mid-word).
-        val rows = if (options.size <= 3) listOf(options) else options.chunked(2)
+        // Up to three options sit in one row; four are two rows of two, because four labels in a
+        // single row do not fit a narrow outer screen (they wrapped mid-word). Five and more are
+        // spread evenly over rows of at most three (five: three and two), so none stands alone.
+        val rows = segmentRows(options)
         Surface(
             color = palette.bg,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -565,7 +592,7 @@ internal fun <T> ExpressiveSegmentedControl(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(16.dp))
                                     .background(bgColor)
                                     .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(value) }
                                     .padding(vertical = 10.dp, horizontal = 8.dp),
@@ -574,19 +601,34 @@ internal fun <T> ExpressiveSegmentedControl(
                                 Text(
                                     text = label,
                                     color = textColor,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    // Long German words („Benachrichtigungen“) break with a hyphen, not mid-word.
+                                    style = LocalTextStyle.current.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
                                 )
                             }
                         }
-                        // Keep an odd last option the same width as the ones above it.
-                        if (rows.size > 1 && rowOptions.size == 1) Box(Modifier.weight(1f))
                     }
                 }
             }
         }
+    }
+}
+
+/** [options] in rows for a segmented control: one row up to three, 2 + 2 for four, else rows of at most three, as even as they go. */
+internal fun <T> segmentRows(options: List<T>): List<List<T>> {
+    if (options.size <= 3) return listOf(options)
+    if (options.size == 4) return options.chunked(2)
+    val rowCount = (options.size + 2) / 3
+    val base = options.size / rowCount
+    val longer = options.size % rowCount
+    var start = 0
+    return List(rowCount) { row ->
+        val size = base + if (row < longer) 1 else 0
+        options.subList(start, start + size).also { start += size }
     }
 }
 
@@ -606,7 +648,7 @@ internal fun ColumnScope.SettingsAdvanced(content: @Composable ColumnScope.() ->
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable { open = !open }
             .padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -652,9 +694,12 @@ internal fun SettingsGroupHeading(text: String) {
     Text(
         text = text.uppercase(),
         color = Accent,
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = if (studio) 1.4.sp else 1.sp,
         modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
     )
 }
+
+/** The dark backdrop behind live previews in Settings (Recents look, motion, liquid glass). */
+internal val PreviewBackdrop = Color(0xFF0B1214)

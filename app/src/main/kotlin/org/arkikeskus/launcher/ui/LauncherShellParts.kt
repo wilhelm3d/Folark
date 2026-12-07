@@ -91,9 +91,11 @@ internal fun rememberPopupNotifications(
     enabled: Boolean,
     notifications: State<List<StatusNotification>>,
     dismiss: (key: String) -> Unit,
+    /** Opens one beside the last app (null: not offered, as on the outer screen or when it is off). */
+    openBeside: ((StatusNotification) -> Unit)? = null,
 ): () -> List<PopupNotification> {
     val context = LocalContext.current
-    return remember(enabled) {
+    return remember(enabled, openBeside != null) {
         {
             if (!enabled) {
                 emptyList()
@@ -113,6 +115,11 @@ internal fun rememberPopupNotifications(
                             if (n.autoCancel) dismiss(n.key)
                         },
                         dismiss = { dismiss(n.key) },
+                        openBeside = if (openBeside != null && n.contentIntent != null) {
+                            { openBeside(n) }
+                        } else {
+                            null
+                        },
                     )
                 }
             }

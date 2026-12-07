@@ -82,7 +82,12 @@ internal fun HomeSplitRequests(dragController: HomeDragController, viewModel: Ho
 
 /** "Change icon" was chosen for an app (from a menu on home, the dock or the drawer). */
 @Composable
-internal fun HomeIconPicker(dragController: HomeDragController, viewModel: IconPickerViewModel = hiltViewModel()) {
+internal fun HomeIconPicker(
+    dragController: HomeDragController,
+    /** Themed icons are on (without an icon pack): the glyph colour can be chosen. */
+    themed: Boolean,
+    viewModel: IconPickerViewModel = hiltViewModel(),
+) {
     dragController.iconPickRequest?.let { app ->
         val iconPacks by viewModel.iconPacks.collectAsStateWithLifecycle()
         val customIcons by viewModel.customIcons.collectAsStateWithLifecycle()
@@ -91,8 +96,12 @@ internal fun HomeIconPicker(dragController: HomeDragController, viewModel: IconP
             app = app,
             shape = iconShapes[app.key],
             onShape = { viewModel.setIconShape(app, it) },
+            themed = themed,
+            glyph = org.arkikeskus.launcher.model.IconTint.parse(customIcons[app.key]),
+            onGlyph = { viewModel.setGlyphColour(app, it) },
             packs = iconPacks.map { it.packageName to it.label },
-            hasCustomIcon = app.key in customIcons,
+            // A glyph colour has its own "Theme" chip; "Use default" is for a picked icon.
+            hasCustomIcon = customIcons[app.key]?.let { org.arkikeskus.launcher.model.IconTint.parse(it) == null } == true,
             loadNames = viewModel::iconPackDrawableNames,
             loadIcon = viewModel::iconPackBitmap,
             onPick = { pack, drawable ->

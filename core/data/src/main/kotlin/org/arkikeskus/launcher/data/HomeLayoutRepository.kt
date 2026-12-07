@@ -112,9 +112,32 @@ open class HomeLayoutRepository @Inject constructor(
             }
         }
 
-    /** Undo of [removeAllFromHome]: each row back to its cell, or the first free one. */
-    suspend fun restoreAll(rows: List<HomeItemEntity>, columns: Int, gridRows: Int) {
-        for (row in rows) restore(row, columns, gridRows)
+    /**
+     * Undo of [removeAllFromHome]: each row back to its cell, or the first free one. One transaction
+     * and one container read for the whole batch (it used to commit, and re-read every row, per
+     * row: an undo of 30 apps meant 30 commits and 30 container queries).
+     */
+    suspend fun restoreAll(rows: List<HomeItemEntity>, columns: Int, gridRows: Int) = db.withTransaction {
+        if (rows.isEmpty()) return@withTransaction
+        val screenType = rows.first().screenType
+        val items = dao.getContainer(HOME, screenType).toMutableList()
+        val toInsert = ArrayList<HomeItemEntity>(rows.size)
+        for (row in rows) {
+            // Already back on home (the same app restored twice, or restored by hand meanwhile).
+            if (items.any {
+                    !it.isFolder && it.packageName == row.packageName && it.className == row.className &&
+                        it.userSerial == row.userSerial
+                }
+            ) continue
+            val free = items.none { it.page == row.page && it.cellX == row.cellX && it.cellY == row.cellY } &&
+                !cellInWidget(items, -1L, row.page, row.cellX, row.cellY)
+            val (p, x, y) = if (free) Triple(row.page, row.cellX, row.cellY) else firstFreeCell(items, columns, gridRows)
+            val restored = row.copy(id = 0, containerId = HOME, page = p, cellX = x, cellY = y, spanX = 1, spanY = 1)
+            toInsert += restored
+            // A placeholder id keeps the cells of this row taken for the rows after it.
+            items += restored.copy(id = -1L - toInsert.size)
+        }
+        if (toInsert.isNotEmpty()) dao.insertAll(toInsert)
     }
 
     /**
@@ -125,19 +148,27 @@ open class HomeLayoutRepository @Inject constructor(
     suspend fun moveAllToPage(apps: List<AppItem>, page: Int, columns: Int, rows: Int, screenType: ScreenType): Int =
         db.withTransaction {
             var last = page
+            // One container read, kept current as rows move: it used to be reloaded for every app.
+            val container = dao.getContainer(HOME, screenType.name).toMutableList()
             for (app in apps) {
-                val row = dao.getByKey(HOME, app.packageName, app.className, app.userSerial, screenType.name) ?: continue
+                val index = container.indexOfFirst {
+                    it.containerId == HOME && it.packageName == app.packageName &&
+                        it.className == app.className && it.userSerial == app.userSerial
+                }
+                if (index < 0) continue
+                val row = container[index]
                 if (row.page == page) {
                     last = page
                     continue
                 }
                 // The others on the home grid, this one left out, and only pages from [page] on.
                 // Counted from [page]: firstFreeCell then starts its search there.
-                val shifted = dao.getContainer(HOME, screenType.name)
+                val shifted = container
                     .filter { it.id != row.id && it.page >= page }
                     .map { it.copy(page = it.page - page) }
                 val (p, x, y) = firstFreeCell(shifted, columns, rows)
                 dao.moveById(row.id, HOME, p + page, x, y)
+                container[index] = row.copy(page = p + page, cellX = x, cellY = y)
                 last = p + page
             }
             last
@@ -197,11 +228,15 @@ open class HomeLayoutRepository @Inject constructor(
             val items = dao.getContainerOrdered(HOME, screenType.name)
             if (items.isEmpty()) return@withTransaction
             val plan = reflowPlan(items, columns, rows)
-            items.forEachIndexed { i, row -> dao.moveById(row.id, HOME, -1, -(i + 1), -1) }
-            items.zip(plan).forEach { (row, p) ->
-                dao.moveById(p.id, HOME, p.page, p.cellX, p.cellY)
-                if (p.spanX != row.spanX || p.spanY != row.spanY) dao.updateSpans(p.id, p.spanX, p.spanY)
-            }
+            // Two batch writes instead of two UPDATEs per row. The intermediate rows go to unique
+            // negative cells, so the unique (container, page, cellX, cellY) index never collides
+            // while every row is being moved at once.
+            dao.updateAll(items.mapIndexed { i, row -> row.copy(page = -1, cellX = -(i + 1), cellY = -1) })
+            dao.updateAll(
+                items.zip(plan) { row, p ->
+                    row.copy(page = p.page, cellX = p.cellX, cellY = p.cellY, spanX = p.spanX, spanY = p.spanY)
+                },
+            )
         }
     }
 
@@ -221,21 +256,22 @@ open class HomeLayoutRepository @Inject constructor(
             folderIdMap[container.id] = newContainerId
         }
 
-        // 2. Copy all other home items and container children
+        // 2. Copy all other home items and container children, in one insert (the folder rows above
+        //    stay individual: their new ids are what the children point at).
+        val copies = ArrayList<HomeItemEntity>(sourceItems.size)
         for (item in sourceItems) {
             if (item.containerId == HOME) {
                 if (!item.isFolder && item.builtinType != HomeItemEntity.BUILTIN_WIDGET_STACK) {
                     // A host widget id belongs to one row only: the copy becomes a "tap to restore"
                     // placeholder, or removing it on one display would kill the widget on the other.
-                    dao.insert(item.copy(id = 0, screenType = to.name, appWidgetId = null))
+                    copies += item.copy(id = 0, screenType = to.name, appWidgetId = null)
                 }
             } else {
-                val newContainerId = folderIdMap[item.containerId]
-                if (newContainerId != null) {
-                    dao.insert(item.copy(id = 0, containerId = newContainerId, screenType = to.name, appWidgetId = null))
-                }
+                val newContainerId = folderIdMap[item.containerId] ?: continue
+                copies += item.copy(id = 0, containerId = newContainerId, screenType = to.name, appWidgetId = null)
             }
         }
+        if (copies.isNotEmpty()) dao.insertAll(copies)
     }
 
     // --- Folders ---
@@ -442,7 +478,7 @@ open class HomeLayoutRepository @Inject constructor(
      * on the stack's cells. Returns the AppWidgetHost id the removed row was bound to (null for a
      * built-in or a placeholder), for the caller to free.
      */
-    suspend fun removeFromWidgetStack(stackId: Long, itemRowId: Long, screenType: ScreenType): Int? =
+    suspend fun removeFromWidgetStack(stackId: Long, itemRowId: Long): Int? =
         db.withTransaction {
             val stackRow = dao.getById(stackId) ?: return@withTransaction null
             val item = dao.getById(itemRowId)?.takeIf { it.containerId == stackId } ?: return@withTransaction null

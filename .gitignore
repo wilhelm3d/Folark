@@ -75,3 +75,6 @@ folark_full_codebase.txt
 video/*
 !video/index.html
 tools/ffmpeg/
+
+# The website build (videos and page) stays out of the repository.
+/site/

@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home.widgets
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import org.arkikeskus.launcher.model.WidgetSettings
 import org.arkikeskus.launcher.feature.home.MinuteTicker
 import org.arkikeskus.launcher.feature.home.R
@@ -107,9 +108,9 @@ private class ClockLook(
 )
 
 private fun clockLook(style: ClockStyle): ClockLook = when (style) {
-    // Bold hours against thin, accent-coloured minutes, set to the left.
+    // Bold hours against thin minutes, set to the left.
     ClockStyle.DUO -> ClockLook(
-        hourWeight = FontWeight.Bold, minuteWeight = FontWeight.ExtraLight, accentMinutes = true,
+        hourWeight = FontWeight.Bold, minuteWeight = FontWeight.ExtraLight, accentMinutes = false,
         infoWeight = FontWeight.Normal, centred = false,
     )
     // One light weight throughout, set to the left.
@@ -119,7 +120,7 @@ private fun clockLook(style: ClockStyle): ClockLook = when (style) {
     )
     // Heavy monospaced digits, capitals and a red dot.
     ClockStyle.DOT -> ClockLook(
-        family = FontFamily.Monospace, hourWeight = FontWeight.ExtraBold, minuteWeight = FontWeight.ExtraBold,
+        family = LauncherFontFamily.Monospace, hourWeight = FontWeight.ExtraBold, minuteWeight = FontWeight.ExtraBold,
         infoWeight = FontWeight.Bold, upperCaseInfo = true, redDot = true, charWidth = 0.62f,
     )
     // The date above a large, semi-bold time, centred.
@@ -127,7 +128,7 @@ private fun clockLook(style: ClockStyle): ClockLook = when (style) {
         hourWeight = FontWeight.SemiBold, minuteWeight = FontWeight.SemiBold, infoAbove = true,
     )
     ClockStyle.GLASS_PILL -> ClockLook(
-        hourWeight = FontWeight.Bold, minuteWeight = FontWeight.Medium, accentMinutes = true,
+        hourWeight = FontWeight.Bold, minuteWeight = FontWeight.Medium, accentMinutes = false,
         isGlassPill = true, centred = true,
     )
     ClockStyle.OUTLINE -> ClockLook(
@@ -145,7 +146,7 @@ private fun clockLook(style: ClockStyle): ClockLook = when (style) {
     ClockStyle.NOTHING_NDOT -> ClockLook(
         family = org.arkikeskus.launcher.ui.theme.LauncherFontFamily.NDot,
         hourWeight = FontWeight.Bold, minuteWeight = FontWeight.Bold,
-        accentMinutes = true, redDot = true, upperCaseInfo = true, charWidth = 0.65f,
+        accentMinutes = false, redDot = true, upperCaseInfo = true, charWidth = 0.65f,
     )
     else -> ClockLook()
 }
@@ -202,14 +203,18 @@ internal fun NothingClockWidget(
     // Settings ▸ Folark widgets ▸ Clock minutes: a fixed shade from white to black, or what the
     // style uses; and how opaque they are.
     val minuteBase = when (widgets.clockMinuteColor) {
-        ClockMinuteColor.WHITE -> Color.White
+        ClockMinuteColor.WHITE -> ink
         ClockMinuteColor.LIGHT_GREY -> Color(0xFFC4C7CC)
         ClockMinuteColor.GREY -> Color(0xFF8A8E95)
         ClockMinuteColor.DARK_GREY -> Color(0xFF4A4D52)
         ClockMinuteColor.BLACK -> Color(0xFF0E0F11)
         else -> if (look.accentMinutes) MaterialTheme.colorScheme.primary else ink
     }
-    val minuteColor = minuteBase.copy(alpha = minuteBase.alpha * widgets.clockMinuteOpacity.coerceIn(0.1f, 1f))
+    val minuteColor = if (widgets.clockMinuteColor == ClockMinuteColor.WHITE || !look.accentMinutes) {
+        ink
+    } else {
+        minuteBase.copy(alpha = minuteBase.alpha * widgets.clockMinuteOpacity.coerceIn(0.1f, 1f))
+    }
     val density = LocalDensity.current
     val timeText = buildAnnotatedString {
         val parts = timeString.split(':')

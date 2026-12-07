@@ -103,7 +103,7 @@ data class LauncherSettings(
 
         const val DEFAULT_DRAWER_ACCENT = 0xFF00B0FF.toInt()
         const val DEFAULT_DRAWER_CUSTOM_COLOR = 0xFF1B2A41.toInt()
-        const val DEFAULT_DRAWER_PANEL_OPACITY = 0.55f
+        const val DEFAULT_DRAWER_PANEL_OPACITY = 0.70f
         const val MIN_DRAWER_PANEL_OPACITY = 0.15f
         const val MAX_DRAWER_PANEL_OPACITY = 0.95f
         /** Upper bound of [Drawer.backgroundBlur] (dp of wallpaper blur behind the open drawer). */

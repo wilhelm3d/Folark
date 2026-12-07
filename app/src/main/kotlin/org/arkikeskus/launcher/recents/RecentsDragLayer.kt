@@ -268,9 +268,9 @@ private fun BoxScope.SnapPreview(edge: Int, accent: Color) {
             .fillMaxHeight(heightFraction)
             .padding(12.dp)
             .graphicsLayer { val s = 0.97f + 0.03f * pop; scaleX = s; scaleY = s }
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(accent.copy(alpha = 0.20f))
-            .border(2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(26.dp)),
+            .border(2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center,
     ) {
         // Three-app: hint the three panes behind the label.
@@ -283,7 +283,7 @@ private fun BoxScope.SnapPreview(edge: Int, accent: Color) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xCC05090A))
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {

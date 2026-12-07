@@ -169,7 +169,7 @@ internal fun readSettings(p: Preferences, screenType: ScreenType): LauncherSetti
                 .coerceIn(LauncherSettings.DRAWER_CORNER_AUTO, LauncherSettings.MAX_DRAWER_CORNER_RADIUS),
             azIndexPosition = storedChoice(p[Keys.azIndexPosition(screenType)], AzPosition.VERTICAL_RIGHT),
             backgroundBlur = (p[Keys.drawerBackgroundBlur(screenType)] ?: 0f).coerceIn(0f, 25f),
-            scrimOpacity = (p[Keys.drawerScrimOpacity(screenType)] ?: 0.5f).coerceIn(0f, 1f),
+            scrimOpacity = (p[Keys.drawerScrimOpacity(screenType)] ?: 0.0f).coerceIn(0f, 1f),
             glassBlurRadius = (p[Keys.glassBlurRadius(screenType)] ?: 25.0f).coerceIn(0f, 50f),
             glassDarkTint = (p[Keys.glassDarkTint(screenType)] ?: 0.45f).coerceIn(0f, 0.9f),
             style = storedChoice(p[Keys.drawerStyle(screenType)], DrawerStyle.STANDARD_GRID),
@@ -232,7 +232,7 @@ internal fun readSettings(p: Preferences, screenType: ScreenType): LauncherSetti
         ),
         folders = FolderSettings(
             shape = storedChoice(p[Keys.folderShape(screenType)], FolderShape.ICON),
-            theme = storedChoice(p[Keys.folderTheme(screenType)], FolderTheme.GLASS),
+            theme = folderColour(p[Keys.folderColour(screenType)], p[Keys.folderTheme(screenType)]),
             preview = storedChoice(p[Keys.folderPreview(screenType)], FolderPreview.GRID_2),
             openColumns = (p[Keys.folderOpenColumns(screenType)] ?: 4)
                 .coerceIn(LauncherSettings.MIN_FOLDER_OPEN_COLUMNS, LauncherSettings.MAX_FOLDER_OPEN_COLUMNS),
@@ -272,7 +272,7 @@ internal fun readSettings(p: Preferences, screenType: ScreenType): LauncherSetti
             weatherAwakeSeconds = (p[Keys.WEATHER_AWAKE_SECONDS] ?: 45).coerceIn(0, 600),
             clockDarkText = p[Keys.CLOCK_WIDGET_DARK_TEXT] ?: false,
             clockGlassEffect = p[Keys.CLOCK_WIDGET_GLASS_EFFECT] ?: true,
-            clockMinuteColor = storedChoice(p[Keys.CLOCK_MINUTE_COLOR], ClockMinuteColor.STYLE),
+            clockMinuteColor = storedChoice(p[Keys.CLOCK_MINUTE_COLOR], ClockMinuteColor.WHITE),
             clockMinuteOpacity = (p[Keys.CLOCK_MINUTE_OPACITY] ?: 1f).coerceIn(0.1f, 1f),
             clockStyle = storedChoice(p[Keys.CLOCK_WIDGET_STYLE], ClockStyle.CLASSIC),
             backgroundOpacity = (p[Keys.WIDGET_BACKGROUND_OPACITY] ?: 0f).coerceIn(0f, 1f),
@@ -286,6 +286,8 @@ internal fun readSettings(p: Preferences, screenType: ScreenType): LauncherSetti
                 .coerceIn(LauncherSettings.MIN_SYSTEM_PADDING, LauncherSettings.MAX_SYSTEM_PADDING),
             systemPaddingCover = (p[Keys.SYSTEM_BAR_PADDING_COVER] ?: 10)
                 .coerceIn(LauncherSettings.MIN_SYSTEM_PADDING, LauncherSettings.MAX_SYSTEM_PADDING),
+            shadeHeight = (p[Keys.SHADE_HEIGHT] ?: 100).coerceIn(60, 100),
+            shadeBesideDock = p[Keys.SHADE_BESIDE_DOCK] ?: true,
         ),
         fold = FoldSettings(
             halfOpenedModeEnabled = p[Keys.HALF_OPENED_ENABLED] ?: false,
@@ -314,6 +316,8 @@ internal fun readSettings(p: Preferences, screenType: ScreenType): LauncherSetti
             hapticsClose = p[Keys.HAPTICS_CLOSE] ?: true,
             hapticsRecents = p[Keys.HAPTICS_RECENTS] ?: true,
             hapticsDrag = p[Keys.HAPTICS_DRAG] ?: true,
+            hapticsSnap = p[Keys.HAPTICS_SNAP] ?: true,
+            hapticsConfirm = p[Keys.HAPTICS_CONFIRM] ?: true,
             hapticsStrength = storedChoice(p[Keys.HAPTICS_STRENGTH], HapticsStrength.MEDIUM),
             unlockTransition = p[Keys.UNLOCK_TRANSITION] ?: true,
             unlockSystemHook = p[Keys.UNLOCK_SYSTEM_HOOK] ?: true,
@@ -451,6 +455,9 @@ RecentsSettings(
     rootClose = p[Keys.RECENTS_ROOT_CLOSE] ?: true,
     enterAnimation = storedChoice(p[Keys.RECENTS_ENTER], RecentsEnter.RISE),
     selectAnimation = storedChoice(p[Keys.RECENTS_SELECT], RecentsSelect.POP),
+    gestureHome = storedChoice(p[Keys.GESTURE_ANIM_HOME], org.arkikeskus.launcher.model.GestureHomeAnim.SHRINK),
+    gestureRecents = storedChoice(p[Keys.GESTURE_ANIM_RECENTS], org.arkikeskus.launcher.model.GestureRecentsAnim.CARD),
+    gestureBack = storedChoice(p[Keys.GESTURE_ANIM_BACK], org.arkikeskus.launcher.model.GestureBackAnim.SMOOTH),
     animationSpeed = (p[Keys.RECENTS_ANIM_SPEED] ?: 1f)
         .coerceIn(LauncherSettings.MIN_RECENTS_ANIM_SPEED, LauncherSettings.MAX_RECENTS_ANIM_SPEED),
     pressAnimation = storedChoice(p[Keys.RECENTS_PRESS], PressEffect.SHRINK),
@@ -504,8 +511,8 @@ RecentsSettings(
     threeEven = p[Keys.SPLIT_THREE_EVEN] ?: true,
     freeDivider = p[Keys.SPLIT_FREE_DIVIDER] ?: true,
     dividerLock = storedChoice(p[Keys.SPLIT_DIVIDER_LOCK], DividerLock.OFF),
-    dividerMarks = p[Keys.SPLIT_DIVIDER_MARKS] ?: true,
-    dividerHaptics = p[Keys.SPLIT_DIVIDER_HAPTICS] ?: true,
+    dividerMarks = p[Keys.SPLIT_DIVIDER_MARKS] ?: false,
+    dividerHaptics = p[Keys.SPLIT_DIVIDER_HAPTICS] ?: false,
     keepSplitSize = p[Keys.SPLIT_KEEP_SIZE] ?: true,
     rememberSplitSize = p[Keys.SPLIT_REMEMBER_SIZE] ?: true,
     splitDragHint = p[Keys.SPLIT_DRAG_HINT] ?: true,
@@ -513,6 +520,10 @@ RecentsSettings(
     splitRatioMenu = p[Keys.SPLIT_RATIO_MENU] ?: true,
     openWith = p[Keys.SPLIT_OPEN_WITH] ?: false,
     notificationSplit = p[Keys.NOTIFICATION_SPLIT] ?: true,
+    shareBeside = p[Keys.SHARE_BESIDE] ?: true,
+    dividerSpring = p[Keys.DIVIDER_SPRING] ?: true,
+    hunOtherSide = p[Keys.HUN_OTHER_SIDE] ?: true,
+    liveMediaCards = p[Keys.LIVE_MEDIA_CARDS] ?: true,
 )
 
 private fun splitPickerLook(p: Preferences): SplitPickerLook = SplitPickerLook(
@@ -543,4 +554,15 @@ private fun coverLook(p: Preferences): Preferences = p.toMutablePreferences().ap
     Keys.RECENTS_LOOK_KEYS.forEach { (unfolded, cover) ->
         p[cover as Preferences.Key<Any>]?.let { this[unfolded as Preferences.Key<Any>] = it }
     }
+}
+
+/**
+ * A folder's colour: the one chosen since "Like icons" came ([chosen]), else the one from before
+ * ([before]), with Glass, the old default, becoming Like icons, the new one. Dark, Light and Accent
+ * stay as they were chosen.
+ */
+internal fun folderColour(chosen: String?, before: String?): FolderTheme = when {
+    chosen != null -> storedChoice(chosen, FolderTheme.ICONS)
+    before == null || before == FolderTheme.GLASS.stored -> FolderTheme.ICONS
+    else -> storedChoice(before, FolderTheme.ICONS)
 }

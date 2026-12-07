@@ -284,7 +284,7 @@
     <string name="settings_themed_style_own">Own colour</string>
     <string name="settings_themed_style_soft">Soft colour</string>
     <string name="settings_haptics">Haptics</string>
-    <string name="settings_haptics_desc">Feel each kind of moment: opening apps, split screen, closing apps, Recents and dragging</string>
+    <string name="settings_haptics_desc">Feel each kind of moment: opening apps, split screen, closing apps, Recents, dragging, snapping, folders and edit mode</string>
     <string name="settings_haptics_enabled">Haptic feedback</string>
     <string name="settings_haptics_strength">Strength</string>
     <string name="settings_haptics_light">Light</string>
@@ -300,6 +300,10 @@
     <string name="settings_haptics_recents_desc">A gentle swell as Recents comes up</string>
     <string name="settings_haptics_drag">Dragging and dropping</string>
     <string name="settings_haptics_drag_desc">Ticks as you pick up, cross a drop zone and let go</string>
+    <string name="settings_haptics_snap">Snapping into place</string>
+    <string name="settings_haptics_snap_desc">A tick at each widget size, home page, next widget in a stack and slider step</string>
+    <string name="settings_haptics_confirm">Folders, edit mode, notifications</string>
+    <string name="settings_haptics_confirm_desc">A short click as a folder opens or closes, edit mode starts or ends and the notifications are pulled down</string>
     <string name="settings_font_condensed">Condensed</string>
     <string name="settings_font_light">Light</string>
     <string name="settings_font_medium">Medium</string>

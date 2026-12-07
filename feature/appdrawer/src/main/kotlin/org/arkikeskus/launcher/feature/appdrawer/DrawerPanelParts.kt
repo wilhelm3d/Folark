@@ -136,8 +136,15 @@ internal fun DrawerScrim(opacity: Float, progress: () -> Float, onClose: () -> U
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = (currentProgress() * opacity * 0.7f).coerceIn(0f, 0.8f) }
-                .background(Color.Black)
+                .then(
+                    if (opacity > 0f) {
+                        Modifier
+                            .graphicsLayer { alpha = (currentProgress() * opacity * 0.7f).coerceIn(0f, 0.8f) }
+                            .background(Color.Black)
+                    } else {
+                        Modifier
+                    },
+                )
                 .pointerInput(Unit) {
                     detectTapGestures { currentOnClose() }
                 },
@@ -168,24 +175,21 @@ internal fun drawerPanelShape(
     }
 }
 
-/** The folder tabs above the apps, with "+" for a new folder tab and the open tab's settings menu. */
+/** The folder tabs above the apps, with "+" for a new folder tab (a long press edits one). */
 @Composable
 internal fun DrawerTabBar(
     tabs: List<Pair<Long, String>>,
     selectedTab: Long?,
     onSelectTab: (Long?) -> Unit,
     folderDrag: DrawerFolderDrag,
-    onRenameFolder: (Long, String) -> Unit,
+    onEditTab: (Long) -> Unit,
     onMoveTab: (Int, Int) -> Unit,
     tabsReorderable: Boolean,
     onNewFolder: () -> Unit,
-    folders: List<DrawerFolderUi>,
-    onEditFolder: (Long) -> Unit,
-    onDeleteTab: (Long) -> Unit,
 ) {
     DrawerTabRow(
         tabs = tabs, selected = selectedTab, onSelect = onSelectTab,
-        drag = folderDrag, onRename = onRenameFolder,
+        drag = folderDrag, onEdit = onEditTab,
         modifier = Modifier.fillMaxWidth(),
         onMove = onMoveTab, reorderable = tabsReorderable,
         onNewFolder = onNewFolder,
@@ -197,17 +201,11 @@ internal fun DrawerTabBar(
 internal fun OpenTabSettingsMenu(
     folders: List<DrawerFolderUi>,
     selectedTab: Long,
-    onEditFolder: (Long) -> Unit,
-    onDeleteTab: (Long) -> Unit,
+    onEditTab: (Long) -> Unit,
     modifier: Modifier,
 ) {
     val folder = folders.firstOrNull { it.id == selectedTab } ?: return
-    TabFolderSettingsMenu(
-        folder = folder,
-        onEdit = { onEditFolder(selectedTab) },
-        onDelete = { onDeleteTab(selectedTab) },
-        modifier = modifier,
-    )
+    TabFolderSettingsMenu(onEdit = { onEditTab(folder.id) }, modifier = modifier)
 }
 
 /**

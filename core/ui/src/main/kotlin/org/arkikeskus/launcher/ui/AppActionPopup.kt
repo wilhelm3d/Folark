@@ -548,7 +548,7 @@ private fun QuickActionRow(items: List<QuickItem>) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = item.onClick)
                     .padding(vertical = 8.dp),
             ) {

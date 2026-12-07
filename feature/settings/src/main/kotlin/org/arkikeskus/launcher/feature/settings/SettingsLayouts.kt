@@ -331,7 +331,7 @@ private fun SearchFieldHeader(
     onClose: () -> Unit,
 ) {
     val palette = LocalExpressivePalette.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     // The field draws its own rounded outline (no clipping box around it), so no corner is cut off.
     OutlinedTextField(
         value = query,
@@ -345,7 +345,7 @@ private fun SearchFieldHeader(
                     .clickable(onClick = onClose)
                     .padding(8.dp),
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.dim)
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_close), tint = palette.dim)
             }
         },
         singleLine = true,
@@ -401,7 +401,7 @@ private fun CategoryOverviewCard(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(Accent.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -417,7 +417,7 @@ private fun CategoryOverviewCard(
                 Text(
                     text = stringResource(category.titleRes),
                     color = palette.text,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.2).sp,
                 )
@@ -425,7 +425,7 @@ private fun CategoryOverviewCard(
                 Text(
                     text = stringResource(category.subtitleRes),
                     color = palette.dim,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                 )
             }

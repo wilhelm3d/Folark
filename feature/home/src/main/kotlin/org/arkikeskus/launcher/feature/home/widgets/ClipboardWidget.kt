@@ -21,9 +21,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +51,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -214,6 +219,41 @@ private fun ClipRow(clip: ClipEntry, color: Color, shadow: Boolean, onCopy: () -
                 style = if (shadow) shadowed(11.sp, FontWeight.Normal, color.copy(alpha = 0.7f)) else TextStyle(color = color.copy(alpha = 0.6f), fontSize = 11.sp),
                 maxLines = 1,
             )
+        }
+        // A number, address, mail address or link opens straight from here (the dialer only
+        // dials when told to).
+        val action = remember(clip) { if (clip.image == null) clipAction(clip.text) else null }
+        if (action != null) {
+            val context = LocalContext.current
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        openClipAction(context, action)
+                    },
+            ) {
+                Icon(
+                    imageVector = when (action.kind) {
+                        ClipKind.PHONE -> Icons.Rounded.Call
+                        ClipKind.EMAIL -> Icons.Rounded.Email
+                        ClipKind.LINK -> Icons.Rounded.Public
+                        ClipKind.ADDRESS -> Icons.Rounded.Place
+                    },
+                    contentDescription = stringResource(
+                        when (action.kind) {
+                            ClipKind.PHONE -> R.string.clipboard_call
+                            ClipKind.EMAIL -> R.string.clipboard_mail
+                            ClipKind.LINK -> R.string.clipboard_open
+                            ClipKind.ADDRESS -> R.string.clipboard_map
+                        },
+                    ),
+                    tint = color,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
         Box(
             contentAlignment = Alignment.Center,

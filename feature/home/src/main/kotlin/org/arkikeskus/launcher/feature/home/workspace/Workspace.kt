@@ -16,6 +16,9 @@ import org.arkikeskus.launcher.feature.home.widgets.BadgeCounts
 import org.arkikeskus.launcher.feature.home.widgets.HalfPageSize
 import org.arkikeskus.launcher.feature.home.widgets.WidgetDragController
 import org.arkikeskus.launcher.feature.home.widgets.WidgetDragLayer
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import org.arkikeskus.launcher.data.Haptics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -161,6 +164,18 @@ fun Workspace(
     val lastLeftPage = if (isDualPage) (lastPage / 2) * 2 else lastPage
     fun restPage(page: Int): Int = (if (isDualPage) page - page % 2 else page).coerceIn(0, lastLeftPage)
     val pagerState = rememberPagerState(initialPage = restPage(homePage ?: 0), pageCount = { lastPage + 1 })
+    // A light tick when a page settles after moving (a swipe, the book swipe, back to the home page);
+    // not for the instant jump to the home page when the launcher starts.
+    LaunchedEffect(pagerState) {
+        var moving = false
+        launch { snapshotFlow { pagerState.isScrollInProgress }.collect { if (it) moving = true } }
+        snapshotFlow { pagerState.settledPage }.drop(1).collect {
+            // A page turned while dragging an item has its own drag haptics.
+            val dragging = ws.dragging != null || ws.draggingLocal != null || widgetDragController.active != null
+            if (moving && !dragging) Haptics.play(context, Haptics.Event.TICK)
+            moving = false
+        }
+    }
     // Page edge for flipping while dragging: a strip at each side that turns the page after a short
     // hold there (see the edge-flip effect below).
     val edgePx = with(density) { EDGE_FLIP_DP.dp.toPx() }

@@ -96,6 +96,19 @@ class FoldStateMonitorTest {
     }
 
     @Test
+    fun `screenType returns OUTER for TENT foldState`() {
+        val screenType = FoldState.TENT.screenType
+
+        assertThat(screenType).isEqualTo(ScreenType.OUTER)
+    }
+
+    @Test
+    fun `screenType returns INNER for STAND and LAPTOP foldState`() {
+        assertThat(FoldState.STAND.screenType).isEqualTo(ScreenType.INNER)
+        assertThat(FoldState.LAPTOP.screenType).isEqualTo(ScreenType.INNER)
+    }
+
+    @Test
     fun `determineScreenType returns INNER when folding feature state is FLAT or HALF_OPENED`() {
         val monitor = FoldStateMonitor()
 
@@ -302,5 +315,16 @@ class FoldStateMonitorTest {
         val monitor = FoldStateMonitor()
 
         assertThat(monitor.computeFoldState(null, FoldState.OPENED, activity)).isEqualTo(FoldState.CLOSED)
+    }
+
+    @Test
+    fun `MotoFoldHelper maps hardware posture codes accurately`() {
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(0)).isEqualTo(FoldState.CLOSED)
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(1)).isEqualTo(FoldState.TENT)
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(2)).isEqualTo(FoldState.STAND)
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(3)).isEqualTo(FoldState.LAPTOP)
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(4)).isEqualTo(FoldState.OPENED)
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(8)).isEqualTo(FoldState.HALF_OPENED)
+        assertThat(FoldStateMonitor.MotoFoldHelper.mapDeviceState(-1)).isNull()
     }
 }

@@ -143,9 +143,9 @@ internal fun PeekButton(on: Boolean, onClick: () -> Unit) {
         Row(
             Modifier
                 .size(width = 38.dp, height = 22.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(Color.White.copy(alpha = 0.06f))
-                .border(1.5.dp, border, RoundedCornerShape(6.dp))
+                .border(1.5.dp, border, RoundedCornerShape(8.dp))
                 .padding(2.5.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -190,9 +190,9 @@ internal fun SwapButton(onClick: () -> Unit) {
         Row(
             Modifier
                 .size(width = 38.dp, height = 22.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(Color.White.copy(alpha = 0.06f))
-                .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                .border(1.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
                 .padding(2.5.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -250,9 +250,9 @@ internal fun ShareButtons(
                 Row(
                     Modifier
                         .size(width = 38.dp, height = 22.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.5.dp, border, RoundedCornerShape(6.dp))
+                        .border(1.5.dp, border, RoundedCornerShape(8.dp))
                         .padding(2.5.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -291,9 +291,9 @@ internal fun ShareButtons(
                 Row(
                     Modifier
                         .size(width = 44.dp, height = 22.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.5.dp, border, RoundedCornerShape(6.dp))
+                        .border(1.5.dp, border, RoundedCornerShape(8.dp))
                         .padding(2.5.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -432,7 +432,7 @@ internal fun RecentsRow(items: List<SplitRecentItem>, previews: Boolean, labels:
                                     .width(72.dp)
                                     .height(104.dp)
                                     .onGloballyPositioned { bounds = it.boundsInRoot() }
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .clip(RoundedCornerShape(12.dp)),
                             )
                             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)) {
                                 AppIcon(item.app, labelColor = Color.White, iconSize = 22.dp, showLabel = false)

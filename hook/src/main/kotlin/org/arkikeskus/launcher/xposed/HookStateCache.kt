@@ -21,6 +21,8 @@ class HookStateCache @Inject constructor() {
     @Volatile var statusBarOn: Boolean? = null
     @Volatile var statusBarInner: Int? = null
     @Volatile var statusBarCover: Int? = null
+    @Volatile var shadeHeight: Int? = null
+    @Volatile var shadeBesideDock: Boolean? = null
     @Volatile var dividerOn: Boolean? = null
     @Volatile var dividerFree: Boolean? = null
     @Volatile var dividerLock: String? = null
@@ -28,6 +30,8 @@ class HookStateCache @Inject constructor() {
     @Volatile var dividerHaptics: Boolean? = null
     @Volatile var keepSplitSize: Boolean? = null
     @Volatile var peekFlingClose: Boolean? = null
+    @Volatile var dividerSpring: Boolean? = null
+    @Volatile var hunOtherSide: Boolean? = null
 
     fun update(s: LauncherSettings) {
         replaceRecents = s.recents.enabled && s.recents.replaceSystem
@@ -35,6 +39,8 @@ class HookStateCache @Inject constructor() {
         statusBarOn = s.statusBar.systemPadding
         statusBarInner = s.statusBar.systemPaddingInner
         statusBarCover = s.statusBar.systemPaddingCover
+        shadeHeight = s.statusBar.shadeHeight
+        shadeBesideDock = s.statusBar.shadeBesideDock
         dividerOn = s.recents.dividerStops
         dividerFree = s.recents.freeDivider
         dividerLock = s.recents.dividerLock.stored
@@ -42,5 +48,7 @@ class HookStateCache @Inject constructor() {
         dividerHaptics = s.recents.dividerHaptics
         keepSplitSize = s.recents.keepSplitSize
         peekFlingClose = s.recents.peekFlingClose
+        dividerSpring = s.recents.dividerSpring
+        hunOtherSide = s.recents.hunOtherSide
     }
 }

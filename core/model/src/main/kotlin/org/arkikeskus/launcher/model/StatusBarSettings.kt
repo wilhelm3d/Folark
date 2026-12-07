@@ -19,4 +19,9 @@ data class StatusBarSettings(
     val systemPadding: Boolean = false,
     val systemPaddingInner: Int = 14,
     val systemPaddingCover: Int = 10,
+    /** Android's notification and quick settings screens (module, inner screen): how much of the
+     *  screen's height they take, in percent (100: Android's own), so they end above Folark's dock. */
+    val shadeHeight: Int = 100,
+    /** Android's profile, settings and power buttons sit left of Folark's dock while the shade is open, on one backdrop (module, inner screen). */
+    val shadeBesideDock: Boolean = true,
 )

@@ -87,6 +87,7 @@ internal fun AppTaskbar.showHandles(s: TaskbarSetup) {
     // the handles shrink to a thin strip along the very bottom, so a tap there still reaches the
     // player and only a swipe up from the edge opens the bar.
     val slim = s.hideFullScreen && fullScreen && !homeVisible
+    val swipeDist = if (slim) slop.toFloat() else (slop * 1.5f)
     sides.forEach { side ->
         val zone = FrameLayout(context).apply {
             contentDescription = context.getString(R.string.taskbar_handle)
@@ -97,7 +98,7 @@ internal fun AppTaskbar.showHandles(s: TaskbarSetup) {
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> { downY = event.rawY; opened = false }
-                    MotionEvent.ACTION_MOVE -> if (!opened && downY - event.rawY > slop * 2) {
+                    MotionEvent.ACTION_MOVE -> if (!opened && downY - event.rawY > swipeDist) {
                         opened = true
                         open()
                     }
@@ -112,7 +113,7 @@ internal fun AppTaskbar.showHandles(s: TaskbarSetup) {
             val (hintView, lp) = handleHintView(s.handleStyle)
             zone.addView(hintView, lp)
         }
-        if (side != Gravity.CENTER_HORIZONTAL) excludeFromSystemGestures(zone)
+        if (side != Gravity.CENTER_HORIZONTAL && !fullScreen) excludeFromSystemGestures(zone)
         add(zone, params(Gravity.BOTTOM or side, 0, s.handleLift()))
     }
 }
@@ -309,4 +310,4 @@ internal fun AppTaskbar.animateBarOut(view: View, anim: TaskbarAnim, onEnd: () -
 }
 
 /** The handles' height over a full-screen video: a strip along the edge, clear of the player's buttons. */
-private const val HANDLE_SLIM_HEIGHT_DP = 14
+private const val HANDLE_SLIM_HEIGHT_DP = 24

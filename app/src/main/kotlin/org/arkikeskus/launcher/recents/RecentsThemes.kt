@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +75,14 @@ internal fun screenAspect(): Float {
 @Composable
 private fun edgeMargin(): Dp = if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 28.dp else 16.dp
 
+/**
+ * A sideways theme's card width: [wideShare] of the row on the inner screen, [narrowShare] on the
+ * outer one (which screen follows the fold, as the columns do), times the card-size setting, and
+ * kept between [min] and [maxShare] of the row. One rule for every theme that scrolls sideways.
+ */
+internal fun RecentsEnv.themeCardWidth(rowWidth: Dp, wideShare: Float, narrowShare: Float, min: Dp, maxShare: Float): Dp =
+    (rowWidth * (if (coverScreen) narrowShare else wideShare) * sizeScale()).coerceIn(min, rowWidth * maxShare)
+
 /** How much bigger than normal the cards are (Settings ▸ Recents ▸ Card height; 300 = normal). */
 internal fun RecentsEnv.sizeScale(): Float = settings.recents.cardHeight / 300f
 
@@ -88,34 +98,62 @@ internal fun FolarkTheme(cards: List<RecentsCard>, env: RecentsEnv, columns: Int
         FolarkFewCards(cards, env, columns.coerceAtLeast(1), overlay)
         return
     }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns.coerceAtLeast(1)),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        // Sit the cards at the bottom (near the taskbar) rather than pinned to the top with a big
-        // empty area below; when there are enough to scroll, this has no effect.
-        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
-        contentPadding = PaddingValues(bottom = FOLARK_BOTTOM),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        itemsIndexed(cards, key = { _, c -> c.key }) { index, card ->
-            if (overlay) {
-                OverlayCard(card, env, env.cardModifier(card, index, columns, sideSwipes = true), env.settings.recents.cardHeight.dp)
-            } else {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .then(env.cardModifier(card, index, columns, sideSwipes = true))
-                        .envSurface(env, RoundedCornerShape(corner), card in env.picked)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CardTitle(card, env)
-                    CardPicture(card, env, Modifier.fillMaxWidth().height(env.settings.recents.cardHeight.dp), (corner.value * 0.6f).dp)
-                    CardActions(card, env)
+    val cols = columns.coerceAtLeast(1)
+    val aspects = cards.map { env.cardAspect(it) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // One height per row: as tall as the row's widest picture fits its column (and the card-height
+        // setting allows), every card as wide as its own picture at that height, so a row of mixed
+        // inner- and outer-screen pictures lines up without bands.
+        val pictureWidth = (maxWidth - FOLARK_GAP * (cols - 1)) / cols - (if (overlay) 0.dp else 24.dp)
+        val rowHeights = aspects.chunked(cols).map { row ->
+            row.minOf { minOf(env.settings.recents.cardHeight.dp, pictureWidth / it) }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            horizontalArrangement = Arrangement.spacedBy(FOLARK_GAP),
+            // Sit the cards at the bottom (near the taskbar) rather than pinned to the top with a big
+            // empty area below; when there are enough to scroll, this has no effect.
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
+            contentPadding = PaddingValues(bottom = FOLARK_BOTTOM),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(cards, key = { _, c -> c.key }) { index, card ->
+                val rowHeight = rowHeights.getOrElse(index / cols) { env.settings.recents.cardHeight.dp }
+                if (overlay) {
+                    OverlayCard(card, env, env.cardModifier(card, index, columns, sideSwipes = true), rowHeight, aspect = aspects[index])
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(env.cardModifier(card, index, columns, sideSwipes = true))
+                            .envSurface(env, RoundedCornerShape(corner), card in env.picked)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CardTitle(card, env)
+                        // The picture's box takes the screen's own shape (a nearly square inner-screen
+                        // app no longer sits small in a tall card between two bands); the card-height
+                        // setting is its greatest height.
+                        CardPicture(card, env, Modifier.height(rowHeight).aspectRatio(aspects[index]).align(Alignment.CenterHorizontally), (corner.value * 0.6f).dp)
+                        CardActions(card, env)
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * A card picture's width / height: its own picture's shape (taken on the inner or the outer screen,
+ * whichever this is), so it fills the card without bands; the screen's shape for a split or a card
+ * without a picture yet.
+ */
+@Composable
+private fun RecentsEnv.cardAspect(card: RecentsCard): Float {
+    val screen = screenAspect()
+    if (card.isSplit) return screen
+    val picture = thumb(card.tasks.first().taskId) ?: return screen
+    return (picture.width.toFloat() / picture.height.coerceAtLeast(1)).coerceIn(0.3f, 2.5f)
 }
 
 /** The gap between Folark cards, and the room kept free under them (as in the grid). */
@@ -126,33 +164,22 @@ internal const val FEW_CARDS_MAX_GROW = 1.8f
 /** Title row and buttons of a framed card, beside its picture. */
 private val FRAME_EXTRA = 120.dp
 
-/**
- * How much a row of [count] cards may grow over their size in a grid of [columns] (≥ 1): as wide
- * as the row allows, no taller than the room above the bottom margin, at most [FEW_CARDS_MAX_GROW].
- * Never smaller than the grid size.
- */
-internal fun fewCardsGrow(count: Int, columns: Int, width: Float, height: Float, gap: Float, cardHeight: Float): Float {
-    if (count <= 0 || columns <= 0 || width <= 0f || cardHeight <= 0f) return 1f
-    val gridWidth = (width - gap * (columns - 1)) / columns
-    if (gridWidth <= 0f) return 1f
-    val byWidth = (width - gap * (count - 1)) / count / gridWidth
-    val byHeight = height / cardHeight
-    return minOf(FEW_CARDS_MAX_GROW, byWidth, byHeight).coerceAtLeast(1f)
-}
-
-/** [FolarkTheme] with all cards in one row: centred both ways, grown by [fewCardsGrow]. */
+/** [FolarkTheme] with all cards in one row: centred both ways, grown up to [FEW_CARDS_MAX_GROW]. */
 @Composable
 private fun FolarkFewCards(cards: List<RecentsCard>, env: RecentsEnv, columns: Int, overlay: Boolean) {
     val corner = env.corner
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = FOLARK_BOTTOM), contentAlignment = Alignment.Center) {
         val cardHeight = env.settings.recents.cardHeight.dp
         val room = if (overlay) maxHeight else maxHeight - FRAME_EXTRA
-        val gridWidth = (maxWidth - FOLARK_GAP * (columns - 1)) / columns
-        val grow = fewCardsGrow(cards.size, columns, maxWidth.value, room.value, FOLARK_GAP.value, cardHeight.value)
-        val width = gridWidth * grow
-        val pictureHeight = (cardHeight * grow).coerceAtMost(room)
+        // Every picture keeps its own shape ([cardAspect]); all share one height: as tall as the
+        // row's width, the room and the grown card-height setting allow.
+        val aspects = cards.map { env.cardAspect(it) }
+        val framePad = if (overlay) 0.dp else 24.dp
+        val free = maxWidth - FOLARK_GAP * (cards.size - 1) - framePad * cards.size
+        val pictureHeight = minOf(free / aspects.sum().coerceAtLeast(0.1f), room, cardHeight * FEW_CARDS_MAX_GROW)
         Row(horizontalArrangement = Arrangement.spacedBy(FOLARK_GAP), verticalAlignment = Alignment.CenterVertically) {
             cards.forEachIndexed { index, card ->
+                val width = pictureHeight * aspects[index] + framePad
                 key(card.key) {
                     if (overlay) {
                         OverlayCard(card, env, Modifier.width(width).then(env.cardModifier(card, index, cards.size, sideSwipes = true)), pictureHeight)
@@ -228,8 +255,7 @@ internal fun CarouselTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     val list = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.56f else 0.8f) * env.sizeScale()).coerceIn(160.dp, maxWidth * 0.92f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.56f, narrowShare = 0.8f, min = 160.dp, maxShare = 0.92f)
         val pictureHeight = (cardWidth / aspect).coerceAtMost(maxHeight * 0.76f)
         val side = (maxWidth - cardWidth) / 2
         LazyRow(
@@ -292,8 +318,7 @@ internal fun CarouselTheme(cards: List<RecentsCard>, env: RecentsEnv) {
 internal fun DeckTheme(cards: List<RecentsCard>, env: RecentsEnv) {
     val aspect = screenAspect()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth > 600.dp
-        val cardWidth = (maxWidth * (if (wide) 0.36f else 0.66f) * env.sizeScale()).coerceIn(140.dp, maxWidth * 0.9f)
+        val cardWidth = env.themeCardWidth(maxWidth, wideShare = 0.36f, narrowShare = 0.66f, min = 140.dp, maxShare = 0.9f)
         val pictureHeight = (cardWidth / aspect).coerceAtMost(maxHeight * 0.78f)
         LazyRow(
             Modifier.fillMaxSize(),
@@ -389,7 +414,7 @@ internal fun SwitcherTheme(cards: List<RecentsCard>, env: RecentsEnv) {
                     Modifier
                         .width(icon + 36.dp)
                         .then(env.cardModifier(card, index, 6, sideSwipes = true))
-                        .envSurface(env, RoundedCornerShape(22.dp), card in env.picked)
+                        .envSurface(env, RoundedCornerShape(24.dp), card in env.picked)
                         .padding(vertical = 12.dp, horizontal = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,6 +446,8 @@ internal fun OverlayCard(
     cardModifier: Modifier,
     height: Dp,
     showLabel: Boolean = env.settings.recents.overlayLabels,
+    /** When set, the picture takes this width / height instead of [height]. */
+    aspect: Float? = null,
 ) {
     val shape = RoundedCornerShape(env.corner)
     val picked = card in env.picked
@@ -433,8 +460,8 @@ internal fun OverlayCard(
     Column(cardModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(height)
+                // With [aspect]: as wide as the card allows, but never taller than [height].
+                .then(if (aspect != null) Modifier.heightIn(max = height).aspectRatio(aspect) else Modifier.fillMaxWidth().height(height))
                 .drawBehind {
                     if (pick > 0.01f) {
                         val gap = 4.dp.toPx()
@@ -456,7 +483,9 @@ internal fun OverlayCard(
                 },
         ) {
             CardPicture(card, env, Modifier.matchParentSize(), env.corner, iconSize = 56.dp)
-            if (env.cardIcons) {
+            // With names under the cards the icons sit beside the name (below), so they never cover
+            // the app's own content (search bars, tabs); without names they stay on the picture.
+            if (env.cardIcons && !showLabel) {
                 Box(
                     Modifier
                         .align(Alignment.TopCenter)
@@ -510,16 +539,26 @@ internal fun OverlayCard(
             }
         }
         if (showLabel) {
-            Text(
-                card.label,
-                color = Ink,
-                fontSize = 12.sp * env.labelScale,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp),
-            )
+            Row(
+                Modifier.padding(top = 8.dp, start = 6.dp, end = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (env.cardIcons) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        card.apps.forEach { app -> AppBadge(app, 20.dp * env.labelScale) }
+                    }
+                }
+                Text(
+                    card.label,
+                    color = Ink,
+                    fontSize = 12.sp * env.labelScale,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

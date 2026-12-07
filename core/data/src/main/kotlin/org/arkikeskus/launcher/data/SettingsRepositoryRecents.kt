@@ -51,6 +51,9 @@ suspend fun SettingsRepository.setRecentsGroupSplits(value: Boolean) = edit { it
 suspend fun SettingsRepository.setRecentsRootClose(value: Boolean) = edit { it[Keys.RECENTS_ROOT_CLOSE] = value }
 suspend fun SettingsRepository.setRecentsEnterAnimation(value: RecentsEnter, cover: Boolean = false) = edit { it[if (cover) Keys.RECENTS_OUTER_ENTER else Keys.RECENTS_ENTER] = value.stored }
 suspend fun SettingsRepository.setRecentsSelectAnimation(value: RecentsSelect, cover: Boolean = false) = edit { it[if (cover) Keys.RECENTS_OUTER_SELECT else Keys.RECENTS_SELECT] = value.stored }
+suspend fun SettingsRepository.setGestureHomeAnimation(value: org.arkikeskus.launcher.model.GestureHomeAnim) = edit { it[Keys.GESTURE_ANIM_HOME] = value.stored }
+suspend fun SettingsRepository.setGestureRecentsAnimation(value: org.arkikeskus.launcher.model.GestureRecentsAnim) = edit { it[Keys.GESTURE_ANIM_RECENTS] = value.stored }
+suspend fun SettingsRepository.setGestureBackAnimation(value: org.arkikeskus.launcher.model.GestureBackAnim) = edit { it[Keys.GESTURE_ANIM_BACK] = value.stored }
 suspend fun SettingsRepository.setRecentsAnimationSpeed(value: Float, cover: Boolean = false) = edit {
     it[if (cover) Keys.RECENTS_OUTER_ANIM_SPEED else Keys.RECENTS_ANIM_SPEED] = value.coerceIn(LauncherSettings.MIN_RECENTS_ANIM_SPEED, LauncherSettings.MAX_RECENTS_ANIM_SPEED)
 }
@@ -127,6 +130,10 @@ suspend fun SettingsRepository.setPeekFlingClose(value: Boolean) = edit { it[Key
 suspend fun SettingsRepository.setSplitRatioMenu(value: Boolean) = edit { it[Keys.SPLIT_RATIO_MENU] = value }
 suspend fun SettingsRepository.setSplitOpenWith(value: Boolean) = edit { it[Keys.SPLIT_OPEN_WITH] = value }
 suspend fun SettingsRepository.setNotificationSplit(value: Boolean) = edit { it[Keys.NOTIFICATION_SPLIT] = value }
+suspend fun SettingsRepository.setShareBeside(value: Boolean) = edit { it[Keys.SHARE_BESIDE] = value }
+suspend fun SettingsRepository.setDividerSpring(value: Boolean) = edit { it[Keys.DIVIDER_SPRING] = value }
+suspend fun SettingsRepository.setHunOtherSide(value: Boolean) = edit { it[Keys.HUN_OTHER_SIDE] = value }
+suspend fun SettingsRepository.setLiveMediaCards(value: Boolean) = edit { it[Keys.LIVE_MEDIA_CARDS] = value }
 suspend fun SettingsRepository.setSplitPickerFavorites(value: Boolean) = edit { it[Keys.SPLIT_PICKER_FAVORITES] = value }
 suspend fun SettingsRepository.setSplitPickerRecentPairs(value: Boolean) = edit { it[Keys.SPLIT_PICKER_RECENT_PAIRS] = value }
 suspend fun SettingsRepository.setSplitPickerPeekToggle(value: Boolean) = edit { it[Keys.SPLIT_PICKER_PEEK_TOGGLE] = value }

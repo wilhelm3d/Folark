@@ -3,7 +3,7 @@ package org.arkikeskus.launcher.feature.settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,12 +65,15 @@ internal fun DisplayProfileSwitcher(
                         label = "profileSegment",
                     )
                     val foreground = if (isSelected) Color.White else palette.text
+                    val fullName = stringResource(if (type == ScreenType.OUTER) R.string.settings_profile_outer else R.string.settings_profile_inner)
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(background)
-                            .clickable(role = Role.Tab) { onSelect(type) }
+                            // A tab that says which one is chosen, read out with the display's full name.
+                            .selectable(selected = isSelected, role = Role.Tab) { onSelect(type) }
+                            .semantics(mergeDescendants = true) { contentDescription = fullName }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -82,11 +87,13 @@ internal fun DisplayProfileSwitcher(
                         Column {
                             Text(
                                 text = stringResource(
-                                    if (type == ScreenType.OUTER) R.string.settings_profile_outer
-                                    else R.string.settings_profile_inner,
+                                    // Short: "Outer display" was cut to "Outer dis…" in the side
+                                    // column on the inner screen; the icon and the hint say the rest.
+                                    if (type == ScreenType.OUTER) R.string.settings_profile_outer_short
+                                    else R.string.settings_profile_inner_short,
                                 ),
                                 color = foreground,
-                                fontSize = 14.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -130,7 +137,7 @@ internal fun ScopeBadge(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.settings_scope_both),
             color = palette.dim,
-            fontSize = 10.5.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )

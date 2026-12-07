@@ -101,7 +101,7 @@ internal fun DrawerPreview(s: LauncherSettings, modifier: Modifier = Modifier) {
                                         .background(
                                             // One accent-coloured tile per row hints at where the accent shows up.
                                             if (column == row) colors.accent else colors.content.copy(alpha = 0.28f),
-                                            RoundedCornerShape(9.dp),
+                                            RoundedCornerShape(8.dp),
                                         ),
                                 )
                                 if (s.drawer.showLabels) {
@@ -127,7 +127,7 @@ private fun PreviewSearch(field: Color, accent: Color) {
         modifier = Modifier
             .fillMaxWidth()
             .height(18.dp)
-            .background(field, RoundedCornerShape(9.dp))
+            .background(field, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

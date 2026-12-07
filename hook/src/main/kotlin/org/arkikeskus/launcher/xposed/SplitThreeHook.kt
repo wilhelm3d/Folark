@@ -109,6 +109,8 @@ internal object SplitThreeHook {
 
     @Volatile private var controller: Any? = null
     @Volatile private var listening = false
+    /** Folark's install time when this System UI first reached it: the module code it runs. */
+    @Volatile private var loadedBuild = 0L
     @Volatile private var loader: ClassLoader? = null
     @Volatile private var splitListener: Any? = null
     @Volatile private var appContext: Context? = null
@@ -254,7 +256,28 @@ internal object SplitThreeHook {
                 context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), SplitThree.METHOD_READY, null, null)
             }
         }
+        // Which Folark install this System UI runs the module code of (kept until it restarts):
+        // Folark compares it with its own to tell an outdated module (ModulePrefs).
+        if (loadedBuild == 0L) {
+            loadedBuild = catching { context.packageManager.getPackageInfo(RecentsHook.FOLARK, 0).lastUpdateTime }.getOrDefault(0L)
+        }
+        reportBuild(context, 0)
         mainExecutor(c)?.execute { attachListener(context, c) }
+    }
+
+    /**
+     * Tells Folark [loadedBuild]. Right after a boot Folark can't be reached yet (the phone is still
+     * locked and its storage closed), so this tries again every [BUILD_RETRY_MS] until it lands.
+     */
+    private fun reportBuild(context: Context, tries: Int) {
+        ToFolark.outbox.schedule({
+            val ok = catching {
+                val extras = android.os.Bundle().apply { putLong(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD, loadedBuild) }
+                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), org.arkikeskus.launcher.data.ModulePrefs.METHOD_BUILD, null, extras)
+                    ?.getBoolean(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD) == true
+            }.getOrDefault(false)
+            if (!ok && tries < BUILD_MAX_TRIES) reportBuild(context, tries + 1)
+        }, if (tries == 0) 0L else BUILD_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -582,3 +605,7 @@ internal object SplitThreeHook {
     }
 
 }
+
+/** How often System UI tries again to tell Folark its module build (see reportBuild): 10 minutes in all. */
+private const val BUILD_RETRY_MS = 5_000L
+private const val BUILD_MAX_TRIES = 120

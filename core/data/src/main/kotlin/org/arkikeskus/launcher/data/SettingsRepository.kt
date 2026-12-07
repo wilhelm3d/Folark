@@ -68,6 +68,17 @@ data class PinnedPerson(
 data class DrawerFolder(val id: Long, val name: String, val appKeys: List<String>)
 
 /**
+ * Keys written while the user works — launch counters and held notifications — rather than
+ * settings. A write to one of these must not make every collector re-parse the whole profile.
+ */
+private val COUNTER_KEYS = setOf(
+    AppUsageRepository.USAGE_KEY,
+    Keys.PEOPLE_HELD.name,
+    Keys.NEW_APPS.name,
+    Keys.FIRST_RUN_FRESH.name,
+)
+
+/**
  * Reads/writes launcher preferences. The [DataStore] is injected (provided from a Context-backed
  * `preferencesDataStore` in DataModule) so the repository's merge logic can be unit-tested on the
  * JVM with a temp-file store.
@@ -99,8 +110,28 @@ class SettingsRepository @Inject constructor(
         // collector rebuild its state.
         .distinctUntilChanged()
 
-    /** The settings last built per screen, with the store snapshot they came from. */
-    private class SettingsMemo(val prefs: Preferences, val settings: LauncherSettings)
+    /**
+     * The settings last built per screen, with the store snapshot they came from. [matches] lets a
+     * write that only touched a counter reuse the built settings: `readSettings` parses a few
+     * hundred keys, and app-usage/held-notification writes flow through the same store.
+     */
+    private class SettingsMemo(private val prefs: Preferences, val settings: LauncherSettings) {
+        /** True when [p] differs from the memo only in keys that never affect the settings. */
+        fun matches(p: Preferences): Boolean {
+            if (p === prefs) return true
+            val before = prefs.asMap()
+            val after = p.asMap()
+            for ((key, value) in after) {
+                if (key.name in COUNTER_KEYS) continue
+                if (before[key] != value) return false
+            }
+            for (key in before.keys) {
+                if (key.name in COUNTER_KEYS) continue
+                if (!after.containsKey(key)) return false
+            }
+            return true
+        }
+    }
     private val settingsMemo = AtomicReferenceArray<SettingsMemo?>(ScreenType.entries.size)
 
     /**
@@ -109,9 +140,12 @@ class SettingsRepository @Inject constructor(
      */
     private fun settingsFor(p: Preferences, screenType: ScreenType): LauncherSettings {
         val hit = settingsMemo.get(screenType.ordinal)
-        if (hit != null && hit.prefs === p) return hit.settings
+        if (hit != null && hit.matches(p)) return hit.settings
         return readSettings(p, screenType).withLiquidGlass().also { settingsMemo.set(screenType.ordinal, SettingsMemo(p, it)) }
     }
+
+    /** Settings ▸ Also when unlocking ▸ Sync with the lock screen (one key, no full parse). */
+    val unlockSystemHook: Flow<Boolean> = keyFlow(Keys.UNLOCK_SYSTEM_HOOK) { it ?: true }
 
     /** One stored value as a flow: emits only when that value changes, then parses it. */
     internal fun <K, T> keyFlow(key: Preferences.Key<K>, parse: (K?) -> T): Flow<T> =
@@ -313,7 +347,7 @@ class SettingsRepository @Inject constructor(
         ) {
             p[Keys.drawerThemeTint(screenType)] = drawer.stored
             p[Keys.drawerGlassEnabled(screenType)] = glass
-            p[Keys.folderTheme(screenType)] = folder.stored
+            p[Keys.folderColour(screenType)] = folder.stored
             p[Keys.popupTheme(screenType)] = popup.stored
             p[Keys.dotColor(screenType)] = dot.stored
             p[Keys.stackIndicator(screenType)] = indicator.stored
@@ -322,7 +356,7 @@ class SettingsRepository @Inject constructor(
         }
         when (preset) {
             ThemePreset.GLASS -> put(
-                DrawerTheme.SYSTEM, true, FolderTheme.GLASS,
+                DrawerTheme.SYSTEM, true, FolderTheme.ICONS,
                 PopupTheme.MATERIAL, DotColor.ACCENT,
                 StackIndicator.DOTS, 0.35f, false,
             )
@@ -690,7 +724,7 @@ class SettingsRepository @Inject constructor(
             "drawer_alignment", "drawer_layout_mode", "dpi_workspace", "dpi_app_drawer", "dpi_settings",
             "right_swipe_app_key", "double_tap_to_lock", "aquamorphic_touch_enabled",
             "app_launch_zoom_enabled", "page_bounce_enabled", "fold_transition_style",
-            "icon_size_scale", "folder_shape", "folder_theme", "folder_preview", "folder_open_columns",
+            "icon_size_scale", "folder_shape", "folder_theme", "folder_colour", "folder_preview", "folder_open_columns",
             "folder_open_size", "folder_tap_first_app",
             "popup_theme", "new_page_on_drag", "stack_auto_rotate_seconds", "stack_corner_radius", "stack_indicator", "stack_show_pill", "dot_shape", "dot_color", "dot_position", "home_wallpaper_dim", "home_wallpaper_blur", "icon_swipe_up_action", "auto_remove_empty_pages", "drawer_folder_tabs",
         )

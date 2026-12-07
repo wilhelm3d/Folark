@@ -554,6 +554,7 @@ internal fun WorkspaceBuiltinCell(
                             InteractiveNotificationWidget(modifier = Modifier.fillMaxSize())
                         HomeItemEntity.BUILTIN_MEDIA, HomeItemEntity.BUILTIN_TOP_APPS,
                         HomeItemEntity.BUILTIN_STATS, HomeItemEntity.BUILTIN_NOTE, HomeItemEntity.BUILTIN_CLIPBOARD, HomeItemEntity.BUILTIN_MIXER,
+                        HomeItemEntity.BUILTIN_RECENTS,
             HomeItemEntity.BUILTIN_WEATHER_DAY, HomeItemEntity.BUILTIN_WEATHER_BIG ->
                             BuiltinWidget(space.type, Modifier.fillMaxSize())
                         else -> SmartspaceWidget(modifier = Modifier.fillMaxSize())

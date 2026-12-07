@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.ui.component
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
@@ -160,10 +161,10 @@ fun LiveCard(
         if (big != null) {
             Text(
                 big, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.SemiBold,
-                fontFamily = if (activity.ticks || activity.progress != null) FontFamily.Monospace else null, maxLines = 1,
+                fontFamily = if (activity.ticks || activity.progress != null) LauncherFontFamily.Monospace else null, maxLines = 1,
             )
         }
-        Text(activity.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(activity.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val body = activity.bigText?.takeIf { it.isNotBlank() } ?: activity.text
         if (body.isNotBlank() && body != activity.title) {
             Text(body, color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)

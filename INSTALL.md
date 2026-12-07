@@ -110,6 +110,19 @@ adb -s ZY22MPZ92C install -r app\build\outputs\apk\release\app-release.apk
 You can also copy the APK to the phone and open it in the Files app ("install unknown apps" must be
 allowed for Files).
 
+**Optional, right after installing: make it fast at once.** Folark ships a profile that has its own
+code compiled ahead of time (home, drawer, gestures, Recents). Android applies it on its own in the
+next idle maintenance window (charging, screen off); until then the first gestures and the first
+Recents can stutter. This applies it now:
+
+```
+adb -s ZY22MPZ92C shell cmd package compile -m speed-profile -f org.arkikeskus.launcher
+```
+
+`adb shell "dumpsys package dexopt | grep -A3 arkikeskus"` then shows `status=speed-profile`.
+Debug builds are never compiled ahead of time (Android keeps debuggable apps interpreted), so
+measure smoothness only on the release build.
+
 ---
 
 ## 5. Set Folark up again (first time only)

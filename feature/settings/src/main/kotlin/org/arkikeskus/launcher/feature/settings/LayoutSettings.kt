@@ -22,7 +22,9 @@ import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +35,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.model.DockAlignment
 import org.arkikeskus.launcher.model.FoldTransition
 import org.arkikeskus.launcher.model.FolderPreview
@@ -53,17 +57,23 @@ import org.arkikeskus.launcher.model.catching
 @Composable
 internal fun rememberLauncherIconBitmap(): ImageBitmap? {
     val context = LocalContext.current
-    return remember {
-        catching {
-            val drawable = context.packageManager.getApplicationIcon(context.packageName)
-            val size = 144
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, size, size)
-            drawable.draw(canvas)
-            bitmap.asImageBitmap()
-        }.getOrNull()
+    // Loading the APK's icon and rasterising it is file I/O: on the composition thread it held up
+    // the first frame of Settings. One frame with the placeholder is cheaper than that.
+    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(context) {
+        bitmap = withContext(Dispatchers.IO) {
+            catching {
+                val drawable = context.packageManager.getApplicationIcon(context.packageName)
+                val size = 144
+                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                drawable.setBounds(0, 0, size, size)
+                drawable.draw(canvas)
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
     }
+    return bitmap
 }
 
 @Composable
@@ -75,7 +85,7 @@ internal fun BadgePreview(icon: ImageBitmap?, showDots: Boolean, showCount: Bool
         if (icon != null) {
             Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(52.dp))
         } else {
-            Box(Modifier.size(52.dp).background(Accent, RoundedCornerShape(14.dp)))
+            Box(Modifier.size(52.dp).background(Accent, RoundedCornerShape(16.dp)))
         }
         if (showDots) {
             NotificationBadge(count = 5, showCount = showCount, scale = scale)
@@ -350,6 +360,7 @@ internal fun FoldersCard(
         ExpressiveSegmentedControl(
             title = stringResource(R.string.settings_folder_theme),
             options = listOf(
+                FolderTheme.ICONS to stringResource(R.string.settings_folder_theme_icons),
                 FolderTheme.GLASS to stringResource(R.string.settings_folder_theme_glass),
                 FolderTheme.DARK to stringResource(R.string.settings_folder_theme_dark),
                 FolderTheme.LIGHT to stringResource(R.string.settings_folder_theme_light),

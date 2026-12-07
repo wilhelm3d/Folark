@@ -100,14 +100,12 @@ class NotificationDotListenerServiceTest {
         "chat.app", "chat.app", 1, null, 1000, 0, 0, notification, Process.myUserHandle(), System.currentTimeMillis(),
     )
 
-    private fun person(notification: StatusBarNotification): PersonEntry? = ReflectionHelpers.callInstanceMethod(
-        service, "personEntry", from(StatusBarNotification::class.java, notification),
-        from(Long::class.java, 0L), from(RankingMap::class.java, null), from(Ranking::class.java, Ranking()),
-    )
+    // The readings are extension functions on the service (NotificationPeople.kt), so they are called
+    // directly: internal declarations of this module are visible to its tests.
+    private fun person(notification: StatusBarNotification): PersonEntry? =
+        service.personEntry(notification, 0L, null, Ranking())
 
-    private fun app(notification: StatusBarNotification): PersonEntry? = ReflectionHelpers.callInstanceMethod(
-        service, "appEntry", from(StatusBarNotification::class.java, notification), from(Long::class.java, 0L),
-    )
+    private fun app(notification: StatusBarNotification): PersonEntry? = service.appEntry(notification, 0L)
 
     private fun chat(vararg incoming: Boolean): StatusBarNotification {
         val style = NotificationCompat.MessagingStyle(me)
@@ -134,7 +132,7 @@ class NotificationDotListenerServiceTest {
             .setContentTitle("Sender").setContentText("Your verification code is 123456")
             .setStyle(NotificationCompat.BigTextStyle().bigText("This code expires in 10 minutes")).build())
         enableBatch()
-        ReflectionHelpers.callInstanceMethod<Unit>(service, "holdForBatch", from(StatusBarNotification::class.java, email))
+        service.holdForBatch(email)
         assertThat(person(email)!!.title).isEqualTo("Your verification code is 123456")
         assertThat(ReflectionHelpers.getField<Map<String, Long>>(service, "heldUntil")).isEmpty()
     }

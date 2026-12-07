@@ -21,6 +21,12 @@ julkinen, joten jokaisen väitteen voi tarkistaa itse:
 - Sovelluksessa ei ole käyttäjätilejä, eikä se koskaan lähetä käyttötietoja,
   analytiikkaa tai mainostunnisteita kehittäjälle tai millekään kolmannelle
   osapuolelle.
+- Viimeisimpien sovellusten kortin valikon "Teksti" lukee kortin kuvassa
+  olevan tekstin Googlen ML Kit -tekstintunnistuksella kokonaan laitteella:
+  tunnistusmalli on sovelluksen sisällä, mitään ei ladata, eikä kuva tai
+  teksti poistu puhelimesta. ML Kitin omat käyttötilastot menisivät
+  tavallisesti Googlelle; sovellus poistaa niitä lähettävän osan, joten niitä
+  ei koskaan lähetetä.
 - Versiosta 0.7.12 alkaen sovelluksessa ei ole sisäistä päivitintä eikä
   Google Drive -varmuuskopiointia: päivitykset tulevat valitsemastasi
   sovelluskaupasta (tai GitHubista), ja varmuuskopiot ovat paikallisia

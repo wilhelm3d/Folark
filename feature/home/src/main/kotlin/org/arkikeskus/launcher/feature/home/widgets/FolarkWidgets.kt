@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home.widgets
 
+import org.arkikeskus.launcher.ui.theme.InkOnLight
 import org.arkikeskus.launcher.model.WidgetSettings
 import org.arkikeskus.launcher.feature.home.R
 import android.Manifest
@@ -16,6 +17,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,6 +127,17 @@ class FolarkWidgetsViewModel @Inject constructor(
 
     val battery: StateFlow<BatteryStatus?> = batteryMonitor.status
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    /** Anfo PowerLab's charging profile, when Anfo is installed and answers (see [AnfoCharge]). */
+    val anfoCharge: StateFlow<AnfoCharge?> = AnfoChargeApi.watch(context)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    /** A tap on the charging ring: Anfo's next profile (off → fast, then gentle → battery care → off). */
+    fun cycleAnfoCharge() {
+        val now = anfoCharge.value ?: return
+        if (now.status == AnfoChargeApi.STATUS_BUSY || now.status == AnfoChargeApi.STATUS_STARTING) return
+        viewModelScope.launch(Dispatchers.IO) { AnfoChargeApi.set(context, AnfoChargeApi.next(now.profile)) }
+    }
 
     /** Installed, non-hidden apps by how much they are used lately (the drawer's own ranking). */
     val topApps: StateFlow<List<AppItem>> = combine(
@@ -309,7 +324,7 @@ internal fun folarkWidgetColors(theme: WidgetTheme): Pair<Color, Color> {
 @Composable
 private fun folarkThemeColors(theme: WidgetTheme): Pair<Color, Color> = when (theme) {
     WidgetTheme.DARK -> Color(0xE6131418) to Color.White
-    WidgetTheme.LIGHT -> Color(0xF0F5F5F7) to Color(0xFF1B1B1F)
+    WidgetTheme.LIGHT -> Color(0xF0F5F5F7) to InkOnLight
     WidgetTheme.ACCENT ->
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f) to MaterialTheme.colorScheme.onPrimaryContainer
     // Default: the same translucent (or tonal) card as the other built-in widgets.
@@ -423,7 +438,8 @@ internal fun NoteWidget(modifier: Modifier = Modifier, viewModel: FolarkWidgetsV
                         } else {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { viewModel.setNoteText(toggleNoteLine(widgets.noteText, index)) },
+                                // A checkbox to screen readers too (checked or not, with the line as its label).
+                                modifier = Modifier.toggleable(value = check, role = Role.Checkbox) { viewModel.setNoteText(toggleNoteLine(widgets.noteText, index)) },
                             ) {
                                 Icon(
                                     imageVector = if (check) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
@@ -468,6 +484,7 @@ internal fun NoteWidget(modifier: Modifier = Modifier, viewModel: FolarkWidgetsV
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                    JournalButtons(draft = draft, onLeave = { editing = false })
                 }
             },
             confirmButton = {
@@ -482,6 +499,54 @@ internal fun NoteWidget(modifier: Modifier = Modifier, viewModel: FolarkWidgetsV
         )
     }
 }
+
+/** Motorola's notes apps, newest first: Moto Note (stylus) on recent phones, then the older Journal. */
+private val MOTO_NOTES = listOf("com.motorola.stylus", "com.motorola.journal")
+
+/** The first of [MOTO_NOTES] that can be opened, with its name and its share target for text (if any). */
+private class MotoNotes(val name: String, val open: Intent, val send: Intent?)
+
+private fun findMotoNotes(context: android.content.Context): MotoNotes? {
+    val pm = context.packageManager
+    for (pkg in MOTO_NOTES) {
+        val open = catching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() ?: continue
+        val name = catching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull() ?: continue
+        val share = Intent(Intent.ACTION_SEND).setPackage(pkg).setType("text/plain")
+        // Moto Note answers with two screens (a plain text note and a journal entry): the plain one,
+        // named, so Android doesn't ask which.
+        val targets = catching { pm.queryIntentActivities(share, 0) }.getOrDefault(emptyList())
+        val target = targets.firstOrNull { it.activityInfo.name.endsWith(".TextNoteActivity") } ?: targets.firstOrNull()
+        val send = target?.let { Intent(share).setClassName(pkg, it.activityInfo.name) }
+        return MotoNotes(name, open, send)
+    }
+    return null
+}
+
+/**
+ * Motorola's own notes app, when the phone has it: the note goes there as a new note (its share
+ * target for text), or it opens for drawing and longer notes. Nothing shows without it.
+ */
+@Composable
+private fun JournalButtons(draft: String, onLeave: () -> Unit) {
+    val context = LocalContext.current
+    val notes = remember { findMotoNotes(context) } ?: return
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (draft.isNotBlank() && notes.send != null) {
+            TextButton(onClick = {
+                val send = Intent(notes.send).putExtra(Intent.EXTRA_TEXT, draft).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (startNotes(context, send, notes.name)) onLeave()
+            }) { Text(stringResource(R.string.note_to_journal, notes.name)) }
+        }
+        TextButton(onClick = {
+            if (startNotes(context, Intent(notes.open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), notes.name)) onLeave()
+        }) { Text(stringResource(R.string.note_open_journal, notes.name)) }
+    }
+}
+
+private fun startNotes(context: android.content.Context, intent: Intent, name: String): Boolean =
+    catching { context.startActivity(intent) }.isSuccess.also { ok ->
+        if (!ok) android.widget.Toast.makeText(context, context.getString(R.string.note_journal_failed, name), android.widget.Toast.LENGTH_SHORT).show()
+    }
 
 /** One stored note line: [checked] null = plain text, true/false = a checklist item. */
 private data class NoteLine(val checked: Boolean?, val text: String)

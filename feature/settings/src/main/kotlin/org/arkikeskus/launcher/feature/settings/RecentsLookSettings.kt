@@ -70,9 +70,9 @@ internal fun RecentsLookRows(s: LauncherSettings, viewModel: SettingsViewModel) 
             Column(
                 Modifier
                     .width(112.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(if (chosen) accent.copy(alpha = 0.16f) else Color.Transparent)
-                    .border(if (chosen) 2.dp else 1.dp, if (chosen) accent else palette.faint.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
+                    .border(if (chosen) 2.dp else 1.dp, if (chosen) accent else palette.faint.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
                     .clickable { viewModel.setRecentsTheme(key) }
                     .padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -82,8 +82,8 @@ internal fun RecentsLookRows(s: LauncherSettings, viewModel: SettingsViewModel) 
                     Modifier
                         .fillMaxWidth()
                         .height(70.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0B1214)),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PreviewBackdrop),
                 ) { sketch(key, s.recents.glass, accent) }
                 Text(stringResource(label), color = palette.text, fontSize = 12.sp)
             }

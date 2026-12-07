@@ -52,6 +52,8 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        org.arkikeskus.launcher.quickstep.GestureLook.overrideAllowed =
+            (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         // The local crash log (Settings ▸ System ▸ Crash log): every uncaught exception lands in a
         // small on-device file, so a crash never needs adb to be read.
         org.arkikeskus.launcher.data.CrashLog.install(this)
@@ -86,6 +88,8 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
                 org.arkikeskus.launcher.data.Haptics.settings = s.motion
                 // The module's provider answers from memory (no binder-thread DataStore reads).
                 hookStateCache.update(s)
+                // The gesture animations, for the gesture thread (Folark as Android's Recents).
+                org.arkikeskus.launcher.quickstep.GestureLook.update(s)
                 RootGrants.restoreIfNeeded(this@LauncherApplication, appScope)
             }
         }
@@ -96,11 +100,11 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
         }
         // The module in System UI keeps the status bar margins (Settings ▸ Motorola): tell it when they change.
         innerSettings.tellModuleWhenChanged(org.arkikeskus.launcher.xposed.HookLinks.statusBarPadding) {
-            Triple(it.statusBar.systemPadding, it.statusBar.systemPaddingInner, it.statusBar.systemPaddingCover)
+            listOf(it.statusBar.systemPadding, it.statusBar.systemPaddingInner, it.statusBar.systemPaddingCover, it.statusBar.shadeHeight, it.statusBar.shadeBesideDock)
         }
         // The module's divider stops (Settings ▸ Recents & split screen): tell it when they change.
         innerSettings.tellModuleWhenChanged(org.arkikeskus.launcher.xposed.HookLinks.dividerStops) { s ->
-            with(s.recents) { listOf(dividerStops, freeDivider, dividerLock, dividerMarks, dividerHaptics, keepSplitSize, peekFlingClose) }
+            with(s.recents) { listOf(dividerStops, freeDivider, dividerLock, dividerMarks, dividerHaptics, keepSplitSize, peekFlingClose, dividerSpring, hunOtherSide) }
         }
         // Folark's taskbar in its own overlay windows, when "Display over other apps" is allowed
         // (otherwise the accessibility service hosts it, if enabled). Deferred a moment: nothing
@@ -109,6 +113,19 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
         appScope.launch {
             kotlinx.coroutines.delay(1_000)
             catching { org.arkikeskus.launcher.feature.home.taskbar.TaskbarHost.refresh(this@LauncherApplication) }
+        }
+        // "Open beside" is in Android's share sheet only while Settings ▸ Split screen ▸ Share beside is on.
+        appScope.launch {
+            innerSettings.map { it.recents.shareBeside }.distinctUntilChanged().collect { on ->
+                catching {
+                    packageManager.setComponentEnabledSetting(
+                        android.content.ComponentName(this@LauncherApplication, org.arkikeskus.launcher.share.ShareBesideActivity::class.java),
+                        if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                        else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        android.content.pm.PackageManager.DONT_KILL_APP,
+                    )
+                }
+            }
         }
         // Split screen: marks while a divider is dragged, the drag hint between panes (S5, S14).
         splitOverlays.start(this, appScope, innerSettings)

@@ -100,9 +100,6 @@ class AppTaskbar internal constructor(
     internal var glowView: View? = null
     internal var glowAnimator: android.animation.ValueAnimator? = null
     internal val glowRelease = Runnable { releaseGlow() }
-    // Read each time: the cover and inner displays need not share a density.
-    internal fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
-    internal fun dpf(value: Float): Float = value * context.resources.displayMetrics.density
 
     internal var setup: TaskbarSetup? = null
     internal var allApps: List<AppItem> = emptyList()
@@ -125,7 +122,6 @@ class AppTaskbar internal constructor(
         catching { prefs().getStringSet(PREF_HIDDEN_HERE, null)?.toSet() }.getOrNull().orEmpty()
         private set
 
-    internal fun prefs() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     internal fun setHiddenHere(packageName: String, hidden: Boolean) {
         val next = if (hidden) hiddenHere + packageName else hiddenHere - packageName
@@ -233,14 +229,6 @@ class AppTaskbar internal constructor(
     @Volatile internal var badgeCounts: Map<String, Int> = emptyMap()
     /** Open apps' tasks (package → task id, user id), for the bar's previews (AppTaskbarPreviews.kt). */
     @Volatile internal var openTaskOf: Map<String, Pair<Int, Int>> = emptyMap()
-    /** Task screenshots for the bar's previews, capped in bytes: about four full-screen pictures,
-     *  so a large screen keeps a few more than a small one and nothing grows past that. */
-    internal val previewCache = object : android.util.LruCache<Int, android.graphics.Bitmap>(1) {
-        override fun sizeOf(key: Int, value: android.graphics.Bitmap): Int = value.allocationByteCount
-    }.also { cache ->
-        val dm = context.resources.displayMetrics
-        cache.resize(maxOf(1, dm.widthPixels * dm.heightPixels * 2 * 4))
-    }
     internal val previewTakenAt = HashMap<Int, Long>()
     internal var previewJob: Job? = null
 
@@ -266,216 +254,6 @@ class AppTaskbar internal constructor(
         }
     }
 
-    fun start() {
-        val entry = catching {
-            EntryPointAccessors.fromApplication(context.applicationContext, AppTaskbarEntryPoint::class.java)
-        }.getOrNull() ?: return
-        val settingsRepository = entry.settingsRepository()
-        settingsRepo = settingsRepository
-        // A drop from the drawer or home onto the bar pins the app (while the bar stays on home).
-        org.arkikeskus.launcher.ui.TaskbarDropTarget.onPin = { app -> pin(app) }
-        // Recents: while a card is dragged the bar comes up as a drop target, then goes again.
-        org.arkikeskus.launcher.ui.TaskbarDropTarget.onDragging = { dragging ->
-            handler.post {
-                if (dragging) {
-                    if (shownMode != MODE_BAR && shownMode != MODE_BAR_FIXED) {
-                        expanded = true
-                        handler.removeCallbacks(collapse)
-                        refresh(rebuild = true)
-                    }
-                } else if (expanded && !homeVisible) {
-                    handler.removeCallbacks(collapse)
-                    handler.postDelayed(collapse, AUTO_COLLAPSE_MS / 2)
-                }
-            }
-        }
-        val appRepository = entry.appRepository()
-        repository = appRepository
-        split = entry.splitCoordinator()
-        // "Undo split" for a few seconds after a split forms (any way: the taskbar, Recents, the picker).
-        scope.launch { split?.undoOffer?.collect { offer -> if (offer != null) showUndo() else hideUndo() } }
-        // "Open with …" for a few seconds after an app you often pair is opened (off by default).
-        scope.launch { split?.suggestion?.collect { offer -> if (offer != null) showSuggestion(offer) else hideSuggestion() } }
-        source = entry.launcherAppsSource()
-        catching {
-            context.registerReceiver(
-                screenReceiver,
-                IntentFilter().apply {
-                    addAction(Intent.ACTION_SCREEN_OFF)
-                    addAction(Intent.ACTION_SCREEN_ON)
-                    addAction(Intent.ACTION_USER_PRESENT)
-                },
-            )
-        }
-        scope.launch {
-            combine(
-                settingsRepository.settings(ScreenType.INNER),
-                settingsRepository.dockFavorites(ScreenType.INNER),
-                appRepository.apps,
-                combine(settingsRepository.customIcons, settingsRepository.iconShapes) { c, sh -> c to sh },
-                entry.appUsageRepository().usage,
-            ) { s, favorites, all, (custom, shapes), usage ->
-                val byKey = all.associateBy { it.key }
-                allApps = all
-                TaskbarSetup(
-                    // Android's taskbar chosen instead (Settings ▸ Taskbar): Folark's stays away.
-                    enabled = s.taskbar.enabled && s.taskbar.source == TaskbarSource.FOLARK,
-                    pinned = (s.taskbar.pinnedApps ?: favorites).mapNotNull { byKey[it] }.take(MAX_PINNED),
-                    recentCount = s.taskbar.recentCount,
-                    iconSizeDp = s.taskbar.iconSize,
-                    spacingDp = s.taskbar.iconSpacing,
-                    bottomDp = s.taskbar.bottomOffset,
-                    clearInset = s.taskbar.clearSystemInset,
-                    theme = s.taskbar.theme,
-                    opacity = s.taskbar.opacity,
-                    glassBlur = s.taskbar.glassBlur,
-                    handles = s.taskbar.handles,
-                    handleHint = s.taskbar.handleHint,
-                    handleStyle = s.taskbar.taskbarHandleStyle,
-                    hideButton = s.taskbar.hideButton,
-                    pinsLocked = s.taskbar.pinsLocked,
-                    swipeDownHide = s.taskbar.swipeDownHide,
-                    openPreviews = s.taskbar.openPreviews,
-                    taskbarAnim = s.taskbar.taskbarAnim,
-                    launchGlow = s.taskbar.launchGlow,
-                    onHome = s.taskbar.onHome,
-                    keepOpen = s.taskbar.keepOpen,
-                    themedIcons = s.icons.useThemedIcons,
-                    iconPack = s.icons.iconPack,
-                    customIcons = custom,
-                    iconShapes = shapes,
-                    iconShape = s.icons.shape,
-                    shapeAllIcons = s.icons.shapeAllIcons,
-                    // Apps opened through Folark, newest first: the recent apps without Usage access.
-                    launchHistory = usage.entries.sortedByDescending { it.value.lastUsed }.map { it.key }.take(24),
-                    mediaEnabled = s.taskbar.mediaEnabled,
-                    mediaShowPaused = s.taskbar.mediaShowPaused,
-                    mediaPosition = s.taskbar.mediaPosition,
-                    dividerStyle = s.taskbar.dividerStyle,
-                    dividerLock = s.recents.dividerLock,
-                    mediaTap = s.taskbar.mediaTap,
-                    mediaControls = s.taskbar.mediaControls,
-                    mediaShape = s.taskbar.mediaShape,
-                    mediaBadge = s.taskbar.mediaBadge,
-                    systemDrag = s.taskbar.systemDrag,
-                    edgeSnap = s.taskbar.edgeSnap,
-                    zones = s.recents.dropZones,
-                    // Folark Recents switched off: the button opens Android's again.
-                    recentsButton = s.taskbar.recentsButton.let {
-                        if (it == TaskbarRecentsButton.FOLARK && !s.recents.enabled) TaskbarRecentsButton.SYSTEM else it
-                    },
-                    runningApps = s.taskbar.runningApps,
-                    runningDots = s.taskbar.runningDots,
-                    multiDots = s.taskbar.multiInstanceDots,
-                    quickSwitch = s.taskbar.quickSwitch,
-                    splitControls = s.taskbar.splitControls,
-                    splitSide = s.taskbar.splitSide,
-                    threeApp = s.taskbar.threeApp,
-                    hideFullScreen = s.taskbar.hideFullScreen,
-                    hiddenApps = s.taskbar.hiddenApps,
-                    replaceRecents = s.recents.enabled && s.recents.replaceSystem,
-                    alwaysApps = s.taskbar.alwaysApps,
-                    autoHideApps = s.taskbar.autoHideApps,
-                    miniApps = s.taskbar.miniApps,
-                    liveEnabled = s.live.activities && s.live.activitiesTaskbar,
-                    liveEffect = s.live.activityEffect,
-                    liveExpand = s.live.expandOnLongPress,
-                    liveSkipChips = s.live.skipSystemChips,
-                    nudgeEnabled = s.icons.nudge && s.icons.nudgeTaskbar,
-                    nudgeEffect = s.icons.nudgeEffect,
-                    nudgeSoftness = s.icons.nudgeSoftness,
-                    pairIds = s.taskbar.pinnedPairs,
-                    sceneSlots = s.taskbar.sceneSlots,
-                    coverBar = s.taskbar.coverBar,
-                    coverCount = s.taskbar.coverCount,
-                    ratioMenu = s.recents.splitRatioMenu,
-                    notificationSplit = s.recents.notificationSplit,
-                )
-            }.combine(appRepository.appPairs) { setup, saved ->
-                setup.copy(pairs = setup.pairIds.mapNotNull { id -> saved.firstOrNull { it.id == id } })
-            }.distinctUntilChanged().collect { next ->
-                val previous = setup
-                val style = "${next.themedIcons}|${next.iconPack}|${next.customIcons.hashCode()}|${next.iconShape}|${next.iconShapes.hashCode()}|${next.shapeAllIcons}"
-                if (style != iconStyle) {
-                    iconStyle = style
-                    iconCache.clear()
-                }
-                setup = next
-                preloadIcons(next)
-                if (previous?.liveSkipChips != next.liveSkipChips) live = liveShown(liveAll)
-                // Per-app rules need to know which app is in front: only then is the service told.
-                // ...and so does handing Android's Recents over to Folark Recents.
-                LockAccessibilityService.replaceSystemRecents = next.replaceRecents
-                updateWatching(next)
-                // The media session is only followed while the media icon is wanted.
-                if (next.enabled && next.mediaEnabled) media.start() else media.stop()
-                // Only Folark's own launch order moved (every launch): rebuild only if the recent apps changed.
-                val onlyHistory = previous != null && previous.copy(launchHistory = next.launchHistory) == next
-                loadRecents(rebuild = true, force = !onlyHistory)
-            }
-        }
-        // The keyboard came up over Folark (or went): the bar steps aside and comes back.
-        scope.launch {
-            TaskbarSpace.keyboardOnHome.drop(1).collect { refresh() }
-        }
-        scope.launch {
-            TaskbarSpace.drawerOpen.drop(1).collect { refresh() }
-        }
-        // A new notification: its app's icon on the bar nudges (not in battery saver).
-        scope.launch {
-            entry.notificationBadgeRepository().nudges.collect { n ->
-                val s = setup ?: return@collect
-                if (!s.nudgeEnabled || (shownMode != MODE_BAR && shownMode != MODE_BAR_FIXED)) return@collect
-                if (context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) return@collect
-                iconViews[n.badgeKey]?.let { playTaskbarNudge(it, s.nudgeEffect, n.color ?: DEFAULT_NUDGE_COLOR, s.nudgeSoftness) }
-            }
-        }
-        // Notification badges on the bar's icons (pinned and recents alike): the count each app's
-        // icon carries, drawn over it next to the running dot. Redrawn only for icons that changed.
-        scope.launch {
-            entry.notificationBadgeRepository().badges.collect { next ->
-                badgeCounts = next
-                applyBadges()
-            }
-        }
-        // Live activities: the pill follows them; it appears or goes with a rebuild of the bar.
-        scope.launch {
-            entry.notificationBadgeRepository().live.collect { all ->
-                liveAll = all
-                val next = liveShown(all)
-                val had = live.isNotEmpty()
-                live = next
-                val pill = livePill
-                if (pill != null && next.isNotEmpty() && had) {
-                    pill.activity = next[liveIndex % next.size]
-                    pill.extra = next.size - 1
-                } else if (had != next.isNotEmpty()) {
-                    refresh(rebuild = shownMode == MODE_BAR || shownMode == MODE_BAR_FIXED)
-                }
-            }
-        }
-        // An app update, a new icon style or icon pack: drawn again.
-        scope.launch {
-            entry.launcherAppsSource().iconEpochs.drop(1).collect {
-                iconCache.clear()
-                if (shownMode == MODE_BAR || shownMode == MODE_BAR_FIXED) refresh(rebuild = true)
-            }
-        }
-    }
-
-    fun stop() {
-        TaskbarSpace.set(0)
-        org.arkikeskus.launcher.ui.TaskbarDropTarget.clear()
-        hideUndo()
-        hideSuggestion()
-        scope.cancel()
-        media.stop()
-        releaseGlow()
-        handler.removeCallbacksAndMessages(null)
-        catching { context.unregisterReceiver(screenReceiver) }
-        remove()
-        ensureProbe(false)
-    }
 
     // ------------------------------------------------------------------ what is on screen
 
@@ -535,6 +313,8 @@ class AppTaskbar internal constructor(
             TaskbarSpace.set(0)
             return
         }
+        val isDesktop = (context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK ||
+            foreground == DESKTOP_TASKBAR_PACKAGE || foreground == "com.motorola.mobiledesktop" || foreground == "com.motorola.taskbar"
         val facts = TaskbarVisibility.Facts(
             enabled = s.enabled,
             screenOn = screenOn,
@@ -556,6 +336,7 @@ class AppTaskbar internal constructor(
             alwaysApps = s.alwaysApps,
             autoHideApps = s.autoHideApps,
             miniApps = s.miniApps,
+            desktopMode = isDesktop,
         )
         if (!TaskbarVisibility.active(facts)) {
             expanded = false
@@ -660,83 +441,19 @@ class AppTaskbar internal constructor(
         loadRecents(rebuild = true, force = nightChanged)
     }
 
-    internal fun remove() {
-        org.arkikeskus.launcher.ui.TaskbarDropTarget.bounds = null
-        livePill = null
-        iconViews.clear()
-        shown.forEach { catching { windowManager.removeView(it) } }
-        shown.clear()
-        shownMode = MODE_NONE
-        ghostEnd()
-        if (!systemDragging) hideShortcuts()
-        barRow = null
-        handler.removeCallbacks(collapse)
-    }
 
-    /** [watchOutside]: only the opened bar needs to hear touches elsewhere (to close itself). */
-    internal fun params(gravity: Int, x: Int, y: Int, watchOutside: Boolean = false) = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        windowType,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            (if (watchOutside) WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH else 0) or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        this.gravity = gravity
-        this.x = x
-        this.y = y
-    }
-
-    internal fun add(view: View, params: WindowManager.LayoutParams) {
-        if (catching { windowManager.addView(view, params) }.isSuccess) shown += view
-    }
-
-    /**
-     * The space the system keeps at the bottom of the current display for its gesture handle (gesture
-     * navigation) or its navigation bar (3-button), in px. Read fresh from the display's own insets,
-     * not from Folark's tiny overlay windows, so it is right on either screen of the fold. 0 if unknown.
-     */
-    /**
-     * The system's accent colour (Material You) in one of three shades, the same everywhere on the
-     * bar: [ACCENT_LIGHT] for highlights and chips, [ACCENT_MID] for rims, [ACCENT_DEEP] for fills.
-     * Before Android 12 (no system palette) a fixed blue of the same lightness.
-     */
-    internal fun accent(shade: Int): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return context.getColor(
-                when (shade) {
-                    ACCENT_DEEP -> android.R.color.system_accent1_800
-                    ACCENT_MID -> android.R.color.system_accent1_300
-                    else -> android.R.color.system_accent1_200
-                },
-            )
-        }
-        return when (shade) {
-            ACCENT_DEEP -> Color.rgb(30, 50, 90)
-            ACCENT_MID -> Color.rgb(90, 160, 255)
-            else -> Color.rgb(180, 200, 255)
-        }
-    }
-
-    internal fun systemBottomInset(): Int = catching {
-        val insets = windowManager.currentWindowMetrics.windowInsets
-        maxOf(
-            insets.getInsets(WindowInsets.Type.navigationBars()).bottom,
-            insets.getInsets(WindowInsets.Type.systemGestures()).bottom,
-        )
-    }.getOrDefault(0)
-
-    /** How far a bottom-anchored overlay is lifted to clear the system's bottom inset (0 when off). */
-    internal fun TaskbarSetup.insetLift(): Int = if (clearInset) systemBottomInset() else 0
+    /** How far a bottom-anchored overlay is lifted to clear the system's bottom inset (0 when off or full-screen). */
+    internal fun TaskbarSetup.insetLift(): Int = if (clearInset && !fullScreen) systemBottomInset() else 0
 
     /**
      * How far the pull handles and the mini pill sit above the bottom edge. An ordinary overlay
      * window cannot take touches where Android's navigation bar / gesture strip is (that window is
      * above it), so there they always clear it; the accessibility overlay can sit right at the edge.
+     * In full screen, the system bars are hidden so the handles sit right along the bottom edge.
      */
     internal fun TaskbarSetup.handleLift(): Int =
-        if (windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) maxOf(insetLift(), systemBottomInset())
+        if (fullScreen) 0
+        else if (windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) maxOf(insetLift(), systemBottomInset())
         else insetLift()
 
     /** Keeps Android's back gesture from taking swipes that start on [view] at a side edge. */
@@ -775,6 +492,10 @@ class AppTaskbar internal constructor(
 
     internal var barRow: View? = null
     internal var barColumn: View? = null
+    /** Quick settings beside the dock (AppTaskbarShade.kt): how far the dock is moved right, the slide, its hidden backdrop. */
+    internal var shadeShift = 0
+    internal var shadeAnimator: android.animation.ValueAnimator? = null
+    internal var shadeBackground: android.graphics.drawable.Drawable? = null
     internal var systemDragging = false
 
     internal var shortcutWindow: View? = null
@@ -782,42 +503,6 @@ class AppTaskbar internal constructor(
     /** How long the opened-up live pill stays over the bar. */
     internal val LIVE_PANEL_IDLE_MS = 10_000L
 
-    /**
-     * The pinned apps' icons loaded together in the background before the bar needs them (E24),
-     * instead of one by one as each icon view asks.
-     */
-    internal fun preloadIcons(s: TaskbarSetup) {
-        val missing = s.pinned.filter { iconCache[it.key] == null }
-        if (missing.isEmpty()) return
-        scope.launch {
-            val loaded = withContext(Dispatchers.IO) { missing.mapNotNull { app -> loadIcon(app, s)?.let { app.key to it } } }
-            loaded.forEach { (key, drawable) -> if (iconCache[key] == null) iconCache[key] = drawable }
-        }
-    }
-
-    /** Puts [app]'s launcher icon into [view], from the cache or loaded in the background. */
-    internal fun setIconInto(view: ImageView, app: AppItem, s: TaskbarSetup) {
-        val cached = iconCache[app.key]
-        if (cached != null) {
-            view.setImageDrawable(cached)
-            return
-        }
-        scope.launch {
-            val drawable = withContext(Dispatchers.IO) { loadIcon(app, s) }
-            if (drawable != null) {
-                iconCache[app.key] = drawable
-                view.setImageDrawable(drawable)
-            }
-        }
-    }
-
-    internal fun resetIcon(view: View, hint: TextView) {
-        view.animate().cancel()
-        view.translationX = 0f; view.translationY = 0f; view.scaleX = 1f; view.scaleY = 1f
-        view.alpha = 1f
-        hint.visibility = View.GONE
-        ghostEnd()
-    }
 
     // ------------------------------------------------------------------ the dragged icon
 

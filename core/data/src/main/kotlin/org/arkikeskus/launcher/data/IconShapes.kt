@@ -127,6 +127,10 @@ private class ShapedIconDrawable(
         val layer = Rect(bounds.left - dx, bounds.top - dy, bounds.right + dx, bounds.bottom + dy)
         icon.background?.bounds = layer
         icon.foreground?.bounds = layer
+        // A new size means a new raster: give the old bitmap back now (~113 KB per size variant at
+        // the 168 px icon size) instead of leaving it to the GC. The paint still points at it.
+        paint.shader = null
+        picture?.recycle()
         picture = null
     }
 

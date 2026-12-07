@@ -7,7 +7,7 @@ import androidx.compose.runtime.Immutable
 data class FolderSettings(
     /** Home folders: tile shape, colour theme and what the closed tile previews. */
     val shape: FolderShape = FolderShape.ICON,
-    val theme: FolderTheme = FolderTheme.GLASS,
+    val theme: FolderTheme = FolderTheme.ICONS,
     val preview: FolderPreview = FolderPreview.GRID_2,
     /** Home folders, opened: columns of the app grid and the overall size (icons + sheet height). */
     val openColumns: Int = 4,
@@ -44,12 +44,15 @@ enum class FolderShape(override val stored: String) : StoredChoice {
     SQUARE("square"),
 }
 
-/** An open folder's look. */
+/** A folder's colour, closed and open. */
 enum class FolderTheme(override val stored: String) : StoredChoice {
     GLASS("glass"),
     DARK("dark"),
     LIGHT("light"),
     ACCENT("accent"),
+
+    /** In the themed icons' colours, so a folder looks like the apps beside it (Liquid Glass when they aren't themed). */
+    ICONS("icons"),
 }
 
 /** Small, medium or large: how big an open folder is, the note widget's text, a floating window. */

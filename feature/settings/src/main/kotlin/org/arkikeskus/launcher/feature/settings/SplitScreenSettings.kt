@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import org.arkikeskus.launcher.ui.component.onScreen
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
@@ -232,6 +233,27 @@ internal fun SplitScreenSection(s: LauncherSettings, viewModel: SettingsViewMode
         )
         ExpressiveRowDivider()
         ExpressiveSwitchRow(
+            title = stringResource(R.string.settings_share_beside),
+            subtitle = stringResource(R.string.settings_share_beside_desc),
+            checked = s.recents.shareBeside,
+            onCheckedChange = viewModel::setShareBeside,
+        )
+        ExpressiveRowDivider()
+        ExpressiveSwitchRow(
+            title = stringResource(R.string.settings_divider_spring),
+            subtitle = stringResource(R.string.settings_divider_spring_desc),
+            checked = s.recents.dividerSpring,
+            onCheckedChange = viewModel::setDividerSpring,
+        )
+        ExpressiveRowDivider()
+        ExpressiveSwitchRow(
+            title = stringResource(R.string.settings_hun_other_side),
+            subtitle = stringResource(R.string.settings_hun_other_side_desc),
+            checked = s.recents.hunOtherSide,
+            onCheckedChange = viewModel::setHunOtherSide,
+        )
+        ExpressiveRowDivider()
+        ExpressiveSwitchRow(
             title = stringResource(R.string.settings_split_open_with),
             subtitle = stringResource(R.string.settings_split_open_with_desc),
             checked = s.recents.openWith,
@@ -425,15 +447,21 @@ private fun SplitGuardRow() {
     )
 }
 
-/** Restart System UI (root), after the module was installed or updated: asks first. */
+/**
+ * Restart System UI (root), after the module was installed or updated: asks first. When System UI is known to
+ * run an older module ([ModulePrefs.systemUiOutdated]) it says so as a warning. [onlyWhenOutdated]:
+ * shown only then (the Recents page).
+ */
 @Composable
-private fun RestartSystemUiRow() {
+internal fun RestartSystemUiRow(onlyWhenOutdated: Boolean = false) {
     val context = LocalContext.current
+    val outdated = remember { org.arkikeskus.launcher.data.ModulePrefs.systemUiOutdated(context) }
+    if (onlyWhenOutdated && !outdated) return
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
     ExpressiveActionItem(
-        title = stringResource(R.string.settings_restart_systemui),
-        description = stringResource(R.string.settings_restart_systemui_desc),
+        title = stringResource(if (outdated) R.string.settings_module_outdated else R.string.settings_restart_systemui),
+        description = stringResource(if (outdated) R.string.settings_module_outdated_desc else R.string.settings_restart_systemui_desc),
         onClick = { asking = true },
     )
     if (!asking) return
@@ -487,7 +515,7 @@ private fun SplitCheckRow(engine: Int) {
             SelectionContainer {
                 Text(
                     text,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LauncherFontFamily.Monospace,
                     fontSize = 11.sp,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
@@ -539,9 +567,9 @@ private fun DropZonesRow(zones: DropZones, onToggle: (String, Boolean) -> Unit) 
                         .offset(w * x0, h * y0)
                         .size(w * (x1 - x0), h * (y1 - y0))
                         .padding(2.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (on) accent.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.04f))
-                        .border(1.dp, if (on) accent.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                        .border(1.dp, if (on) accent.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                         .clickable { onToggle(id, !on) },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -613,7 +641,7 @@ internal fun SplitPickerPreview(look: SplitPickerLook) {
             Modifier
                 .fillMaxWidth()
                 .height(230.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(24.dp))
                 // A colourful wallpaper, so the picker's see-through background shows.
                 .background(Brush.linearGradient(listOf(Color(0xFF3A2E8C), Color(0xFF0E6E73), Color(0xFF8C3A5A))))
                 .padding(6.dp),
@@ -624,7 +652,7 @@ internal fun SplitPickerPreview(look: SplitPickerLook) {
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0xFFECEFF3)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.85f)))
+                Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.85f)))
                 repeat(6) { i ->
                     Box(Modifier.fillMaxWidth(if (i % 2 == 0) 0.9f else 0.65f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFC9CFD6)))
                 }
@@ -686,7 +714,7 @@ private fun PickerMock(look: SplitPickerLook, accent: Color, modifier: Modifier,
             // Favorites (your marked apps) and Paired before, as small rows of icons.
             listOf(look.favorites to 0, look.recentPairs to 4).filter { it.first }.forEach { (_, from) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
-                    repeat(3) { i -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(mockColor(from + i))) }
+                    repeat(3) { i -> Box(Modifier.size(10.dp).clip(RoundedCornerShape(4.dp)).background(mockColor(from + i))) }
                 }
             }
             if (look.recents != PickerRecents.OFF) {
@@ -694,7 +722,7 @@ private fun PickerMock(look: SplitPickerLook, accent: Color, modifier: Modifier,
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
                     repeat(look.recentsCount.coerceAtMost(if (previews) 4 else 5)) { i ->
                         if (previews) {
-                            Box(Modifier.width(16.dp).height(24.dp).clip(RoundedCornerShape(3.dp)).background(mockColor(i + 3).copy(alpha = 0.8f)))
+                            Box(Modifier.width(16.dp).height(24.dp).clip(RoundedCornerShape(4.dp)).background(mockColor(i + 3).copy(alpha = 0.8f)))
                         } else {
                             Box(Modifier.size(12.dp).clip(CircleShape).background(mockColor(i + 3)))
                         }

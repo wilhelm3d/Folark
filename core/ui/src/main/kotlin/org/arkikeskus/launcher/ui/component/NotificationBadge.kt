@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.ui.component
 
+import org.arkikeskus.launcher.ui.theme.InkOnLight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -75,7 +76,7 @@ fun NotificationBadge(count: Int, showCount: Boolean, scale: Float = 1f, modifie
         DotColor.WHITE -> {
             fill = Color.White
             ring = Color.Black.copy(alpha = 0.28f)
-            textColor = Color(0xFF1B1B1F)
+            textColor = InkOnLight
         }
         else -> {
             fill = NotificationDotColor

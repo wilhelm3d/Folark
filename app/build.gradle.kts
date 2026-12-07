@@ -28,9 +28,11 @@ android {
         versionName = "2.2.6"
     }
 
-    // English only: also drops the translations that come with libraries, so no screen mixes languages.
+    // English and German only: also drops the other translations that come with libraries,
+    // so no screen mixes languages. The locale config lets Android offer a per-app language.
     androidResources {
         localeFilters += listOf("en")
+        generateLocaleConfig = true
     }
 
     // F-Droid rejects the Play "Dependency metadata" signing block AGP adds by default.
@@ -109,6 +111,9 @@ dependencies {
     // dependency is compile-only there, never packaged — at runtime Vector provides the real
     // de.robv.android.xposed classes), and :app carries it into the APK.
     implementation(project(":hook"))
+    // Android's hidden input classes for the gesture monitor (quickstep/SwipeGestures.kt). Compile
+    // only: the real classes are Android's own. Source in hidden-api-stub/src.
+    compileOnly(files("libs/hidden-api-stub.jar"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
     implementation(project(":core:root"))
@@ -132,6 +137,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.coil.compose)
+    // Text from Recents cards: recognised on the phone (the model ships inside the app).
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     testImplementation(libs.google.truth)

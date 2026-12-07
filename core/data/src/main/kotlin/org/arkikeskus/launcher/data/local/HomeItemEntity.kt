@@ -115,6 +115,9 @@ data class HomeItemEntity(
         /** [builtinType] of the media mixer widget (every playing app at once). */
         const val BUILTIN_MIXER = "media_mixer"
 
+        /** [builtinType] of the recent apps snapshot widget. */
+        const val BUILTIN_RECENTS = "recents"
+
         /** [builtinType] of a Nothing OS 3 style stackable widget container. */
         const val BUILTIN_WIDGET_STACK = "widget_stack"
 

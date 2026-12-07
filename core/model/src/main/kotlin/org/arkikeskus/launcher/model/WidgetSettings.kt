@@ -53,7 +53,7 @@ data class WidgetSettings(
     /** Digital clock widget (both displays): frosted liquid glass card backdrop. */
     val clockGlassEffect: Boolean = true,
     /** Digital clock widget (both displays): the minutes' colour, one of [ClockMinuteColor]. */
-    val clockMinuteColor: ClockMinuteColor = ClockMinuteColor.STYLE,
+    val clockMinuteColor: ClockMinuteColor = ClockMinuteColor.WHITE,
     /** Digital clock widget (both displays): how opaque the minutes are, 0.1..1. */
     val clockMinuteOpacity: Float = 1f,
     /** Weather day widget (both displays): animated conditions behind it. */

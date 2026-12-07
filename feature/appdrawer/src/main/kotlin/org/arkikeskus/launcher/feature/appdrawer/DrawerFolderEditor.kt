@@ -43,7 +43,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,7 +92,7 @@ import org.arkikeskus.launcher.ui.expressive.LocalAccent
 internal fun FolderPopover(
     folder: DrawerFolderUi,
     allApps: List<AppItem>,
-    badges: Map<String, Int>,
+    badges: DrawerBadges,
     badgeShowCount: Boolean,
     badgeScale: Float,
     onRename: (String) -> Unit,
@@ -278,7 +277,7 @@ internal fun FolderPopover(
                                         Box(Modifier.weight(1f)) {
                                             FolderApp(
                                                 app = app,
-                                                badgeCount = badges[app.badgeKey] ?: 0,
+                                                badges = badges,
                                                 badgeShowCount = badgeShowCount,
                                                 badgeScale = badgeScale,
                                                 lifted = lifted?.key == app.key,
@@ -459,7 +458,7 @@ internal fun FolderPopover(
 @Composable
 private fun FolderApp(
     app: AppItem,
-    badgeCount: Int,
+    badges: DrawerBadges,
     badgeShowCount: Boolean,
     badgeScale: Float,
     lifted: Boolean,
@@ -469,6 +468,8 @@ private fun FolderApp(
     onMove: (Offset) -> Unit,
     onDrop: () -> Unit,
 ) {
+    // Read at the icon that draws the badge, not up in the folder card around it.
+    val badgeCount = badges.of(app)
     val haptics = LocalHapticFeedback.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -530,34 +531,4 @@ private fun FolderApp(
     }
 }
 
-/** Names a brand-new empty folder (the tab rail's "+"), then opens it so the name can be changed. */
-@Composable
-internal fun NewFolderDialog(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    // Read outside the click lambda: stringResource is composable, onCreate is not.
-    val defaultName = stringResource(R.string.folder_default_name)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.folder_new)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.folder_name_label)) },
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onCreate(name.trim().ifEmpty { defaultName }) },
-            ) {
-                Text(stringResource(R.string.folder_new_create))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.folder_cancel))
-            }
-        },
-    )
-}
+

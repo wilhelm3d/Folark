@@ -10,6 +10,33 @@ import org.arkikeskus.launcher.model.catching
 object RootTasks {
 
     /**
+     * Pictures of [taskIds] asked from Android in Folark's own process, at most [maxEdge] tall:
+     * no root, no helper start, straight from memory. Needs READ_FRAME_BUFFER (granted to Folark as
+     * the system Recents); without it, or on any error, the task is just left out.
+     */
+    fun snapshotsInProcess(context: Context, taskIds: Collection<Int>, maxEdge: Int): Map<Int, android.graphics.Bitmap> {
+        if (!granted(context, "android.permission.READ_FRAME_BUFFER")) return emptyMap()
+        val out = HashMap<Int, android.graphics.Bitmap>()
+        for (id in taskIds) {
+            if (id < 0) continue
+            catching { RootMain.bitmapOf(id, maxEdge) }.getOrNull()?.let { out[id] = it }
+        }
+        return out
+    }
+
+    /** Closes [taskIds] in Folark's own process (REMOVE_TASKS granted); how many went, 0 when not allowed. */
+    private fun removeInProcess(context: Context, taskIds: List<Int>): Int {
+        if (taskIds.isEmpty() || !granted(context, "android.permission.REMOVE_TASKS")) return 0
+        return catching { RootMain.removeTasksDirect(taskIds) }.getOrDefault(0)
+    }
+
+    /** Whether Folark may close tasks itself, without root. */
+    fun canRemoveTasks(context: Context): Boolean = granted(context, "android.permission.REMOVE_TASKS")
+
+    private fun granted(context: Context, permission: String): Boolean =
+        context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
      * The saved screenshot of task [taskId], or null. Android has kept them as `<id>_reduced.jpg`
      * and `<id>.jpg` (sometimes .png or .webp) in the user's snapshots folder, and on Android 17 in
      * a folder inside it: whichever is there, the smaller copy first.
@@ -86,6 +113,7 @@ object RootTasks {
      */
     fun removeTask(context: Context, taskId: Int): Boolean {
         if (taskId < 0) return false
+        if (removeInProcess(context, listOf(taskId)) == 1) return true
         val apk = context.applicationInfo.sourceDir ?: return false
         if (!ShellSafe.isQuotable(apk, allowSpaces = true)) return false
         val out = RootShell.run(
@@ -99,6 +127,7 @@ object RootTasks {
     fun removeTasks(context: Context, taskIds: List<Int>): Boolean {
         val ids = taskIds.filter { it >= 0 }
         if (ids.isEmpty()) return true
+        if (removeInProcess(context, ids) == ids.size) return true
         val apk = context.applicationInfo.sourceDir ?: return false
         if (!ShellSafe.isQuotable(apk, allowSpaces = true)) return false
         val out = RootShell.run(
@@ -117,11 +146,14 @@ object RootTasks {
     fun protect(packages: Collection<String>): Set<String> {
         val safe = packages.filter { ShellSafe.isName(it) }
         if (safe.isEmpty()) return emptySet()
-        val script = safe.joinToString("; ") { p ->
-            "if ! cmd deviceidle whitelist | grep -q \",$p,\"; then cmd deviceidle whitelist +$p >/dev/null 2>&1 && echo added:$p; fi; " +
+        // Dump the battery-optimisation whitelist once (not once per package): on every Recents open
+        // this used to spawn one `cmd deviceidle whitelist` per pinned app just to grep it.
+        val perPackage = safe.joinToString("; ") { p ->
+            "if ! echo \"\$WL\" | grep -q \",$p,\"; then cmd deviceidle whitelist +$p >/dev/null 2>&1 && echo added:$p; fi; " +
                 "am set-standby-bucket $p active >/dev/null 2>&1; " +
                 "for pid in \$(pidof $p); do f=/proc/\$pid/oom_score_adj; [ \"\$(cat \$f 2>/dev/null)\" -gt $KEEP_ALIVE_ADJ ] 2>/dev/null && echo $KEEP_ALIVE_ADJ > \$f || true; done"
         }
+        val script = "WL=\$(cmd deviceidle whitelist); $perPackage"
         val out = RootShell.run(script, PROTECT_TIMEOUT_MS) ?: return emptySet()
         return out.lineSequence().filter { it.startsWith("added:") }.map { it.removePrefix("added:").trim() }.toSet()
     }

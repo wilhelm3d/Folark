@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -130,11 +131,11 @@ internal fun SplitSetupPage() {
                 Text(
                     command,
                     color = Color.White,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LauncherFontFamily.Monospace,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                         .padding(10.dp),
                 )
                 TextButton(onClick = {
@@ -184,8 +185,8 @@ private fun SetupCheck(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .background(Color.White.copy(alpha = if (done) 0.05f else 0.08f), RoundedCornerShape(18.dp))
-            .then(if (done) Modifier.border(1.dp, Color(0xFFB8F5C8).copy(alpha = 0.45f), RoundedCornerShape(18.dp)) else Modifier)
+            .background(Color.White.copy(alpha = if (done) 0.05f else 0.08f), RoundedCornerShape(20.dp))
+            .then(if (done) Modifier.border(1.dp, Color(0xFFB8F5C8).copy(alpha = 0.45f), RoundedCornerShape(20.dp)) else Modifier)
             .then(if (!done && onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {

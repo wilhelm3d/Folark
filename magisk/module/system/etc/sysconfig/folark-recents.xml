@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Folark (a system app through this module) may use Android's hidden input classes for the
+     gesture monitor, as the system launcher does. -->
+<config>
+    <hidden-api-whitelisted-app package="org.arkikeskus.launcher" />
+</config>

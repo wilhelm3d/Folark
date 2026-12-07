@@ -39,6 +39,10 @@ object Haptics {
         ZONE,
         /** A drag is dropped on its target. */
         DROP,
+        /** Something snaps into place: a widget size, a home page, a stack's next widget, a slider step. */
+        TICK,
+        /** Something opens or switches: a folder opens or closes, edit mode starts or ends, the notifications are pulled down. */
+        CONFIRM,
     }
 
     /** The current settings, kept up to date by the app (LauncherApplication). Process-wide on
@@ -56,12 +60,20 @@ object Haptics {
             Event.CLOSE, Event.CLOSE_ALL -> s.hapticsClose
             Event.RECENTS -> s.hapticsRecents
             Event.PICK_UP, Event.ZONE, Event.DROP -> s.hapticsDrag
+            Event.TICK -> s.hapticsSnap
+            Event.CONFIRM -> s.hapticsConfirm
         }
     }
 
     /** Plays [event] (if switched on). Safe from any thread. */
     fun play(context: Context, event: Event) {
         if (!enabled(event)) return
+        if (event == Event.TICK) {
+            // Fast steps (a slider, a quick page fling) stay separate ticks instead of a buzz.
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastTick < TICK_GAP_MS) return
+            lastTick = now
+        }
         val vibrator = vibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
         val scale = when (settings.hapticsStrength) {
@@ -86,7 +98,7 @@ object Haptics {
     /** A sample of [event] at the chosen strength, for the settings page (ignores the per-event switches). */
     fun preview(context: Context, event: Event, strength: HapticsStrength) {
         val before = settings
-        settings = before.copy(hapticsEnabled = true, hapticsLaunch = true, hapticsSplit = true, hapticsClose = true, hapticsRecents = true, hapticsDrag = true, hapticsStrength = strength)
+        settings = before.copy(hapticsEnabled = true, hapticsLaunch = true, hapticsSplit = true, hapticsClose = true, hapticsRecents = true, hapticsDrag = true, hapticsSnap = true, hapticsConfirm = true, hapticsStrength = strength)
         try {
             play(context, event)
         } finally {
@@ -108,6 +120,8 @@ object Haptics {
             Event.PICK_UP -> listOf(Triple(VibrationEffect.Composition.PRIMITIVE_TICK, 0.9f, 0))
             Event.ZONE -> listOf(Triple(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.8f, 0))
             Event.DROP -> listOf(Triple(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.6f, 0))
+            Event.TICK -> listOf(Triple(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.7f, 0))
+            Event.CONFIRM -> listOf(Triple(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.5f, 0))
         }
         if (!supported(*parts.map { it.first }.toIntArray())) return null
         return catching {
@@ -120,12 +134,17 @@ object Haptics {
     /** Android's predefined effects, for motors without the primitives. */
     private fun fallback(event: Event): VibrationEffect = VibrationEffect.createPredefined(
         when (event) {
-            Event.LAUNCH, Event.DROP -> VibrationEffect.EFFECT_CLICK
+            Event.LAUNCH, Event.DROP, Event.CONFIRM -> VibrationEffect.EFFECT_CLICK
             Event.SPLIT, Event.CLOSE_ALL -> VibrationEffect.EFFECT_DOUBLE_CLICK
             Event.CLOSE -> VibrationEffect.EFFECT_HEAVY_CLICK
-            Event.RECENTS, Event.PICK_UP, Event.ZONE -> VibrationEffect.EFFECT_TICK
+            Event.RECENTS, Event.PICK_UP, Event.ZONE, Event.TICK -> VibrationEffect.EFFECT_TICK
         },
     )
+
+    @Volatile private var lastTick = 0L
+
+    /** Shortest time between two ticks. */
+    private const val TICK_GAP_MS = 40L
 
     /** Which haptic primitives the motor plays, asked once each. */
     private val primitiveSupport = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()

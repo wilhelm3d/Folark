@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.arkikeskus.launcher.model.catching
@@ -306,15 +308,21 @@ internal fun MediaMixerWidget(modifier: Modifier = Modifier, viewModel: FolarkWi
 @Composable
 private fun MixerRow(session: MixerSession, ink: Color, watcher: MediaMixerWatcher) {
     val context = LocalContext.current
-    val icon = remember(session.packageName) { appIcon(context, session.packageName) }
+    // Reading an app's icon opens its APK (and rasterises it): off the composition thread, which
+    // used to do that decode on the main thread for every new session in the mixer.
+    var icon by remember(session.packageName) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(session.packageName) {
+        icon = withContext(Dispatchers.IO) { appIcon(context, session.packageName) }
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth().height(MIXER_ROW),
         ) {
-            if (icon != null) {
-                Image(icon, contentDescription = null, modifier = Modifier.size(30.dp).clip(CircleShape))
+            val loadedIcon = icon
+            if (loadedIcon != null) {
+                Image(loadedIcon, contentDescription = null, modifier = Modifier.size(30.dp).clip(CircleShape))
             }
             Column(Modifier.weight(1f).clickable { watcher.open(session) }) {
                 Text(

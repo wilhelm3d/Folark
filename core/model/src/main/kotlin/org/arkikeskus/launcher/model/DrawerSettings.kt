@@ -35,7 +35,7 @@ data class DrawerSettings(
     /** A fast downward flick closes the drawer even when the list is scrolled down. */
     val flickClose: Boolean = false,
     val backgroundBlur: Float = 0f,
-    val scrimOpacity: Float = 0.5f,
+    val scrimOpacity: Float = 0.0f,
     val glassBlurRadius: Float = 25.0f,
     val glassDarkTint: Float = 0.45f,
     val style: DrawerStyle = DrawerStyle.STANDARD_GRID,

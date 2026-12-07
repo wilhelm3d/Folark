@@ -23,18 +23,9 @@ class RootMain {
                 when (args.getOrNull(0)) {
                     "remove-task" -> {
                         val taskId = args.getOrNull(1)?.toIntOrNull() ?: error("no task")
-                        val removed = taskManager().javaClass
-                            .getMethod("removeTask", Int::class.javaPrimitiveType)
-                            .invoke(taskManager(), taskId)
-                        if (removed == true) OK else "not removed"
+                        if (removeTasksDirect(listOf(taskId)) == 1) OK else "not removed"
                     }
-                    "remove-tasks" -> {
-                        val manager = taskManager()
-                        val remove = manager.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType)
-                        val ids = args.drop(1).mapNotNull { it.toIntOrNull() }
-                        val removed = ids.count { id -> catching { remove.invoke(manager, id) == true }.getOrDefault(false) }
-                        "$OK $removed"
-                    }
+                    "remove-tasks" -> "$OK ${removeTasksDirect(args.drop(1).mapNotNull { it.toIntOrNull() })}"
                     "snapshots" -> {
                         val dir = File(args.getOrNull(1) ?: error("no dir"))
                         dir.mkdirs()
@@ -59,10 +50,6 @@ class RootMain {
             .invoke(null) ?: error("no task manager")
 
         /**
-         * `getTaskSnapshot(taskId, isLowResolution, ...)`: its parameters differ between Android
-         * versions, so it is found by name and given the task, "small copy", and false for the rest.
-         */
-        /**
          * Where Android hands out task screenshots: the task manager itself (up to Android 16), or
          * the separate snapshot manager it gives out (`getTaskSnapshotManager()`, Android 17).
          */
@@ -85,7 +72,7 @@ class RootMain {
         }.getOrNull()
 
         /** What the last snapshot call threw, for helper.log. */
-        private var lastError: Throwable? = null
+        @Volatile private var lastError: Throwable? = null
 
         /**
          * `getTaskSnapshot(taskId, isLowResolution, ...)` on whichever source has it: its parameters
@@ -93,6 +80,7 @@ class RootMain {
          * false for any further switch, 0 for any further number.
          */
         private fun snapshot(taskId: Int, lowRes: Boolean): Any? {
+            snapshotViaManager(taskId, lowRes)?.let { return it }
             for (source in snapshotSources()) {
                 val methods = source.javaClass.methods
                     .filter {
@@ -120,6 +108,27 @@ class RootMain {
             return null
         }
 
+        /**
+         * Android 17's own way, as the system launcher does it: `TaskSnapshotManager.getInstance()`
+         * hands out the saved screenshot for a retrieve flag made from "small copy"
+         * (`convertRetrieveFlag`); the raw service call wants a valid resolution, and a plain 0 is
+         * refused ("Invalidate resolution=0"). When Android has none saved (an app opened since the
+         * reboot that never went to the background), a fresh one is taken (`takeTaskSnapshot`).
+         * Null before Android 17, where this class doesn't exist.
+         */
+        private fun snapshotViaManager(taskId: Int, lowRes: Boolean): Any? {
+            val type = catching { Class.forName("android.window.TaskSnapshotManager") }.getOrNull() ?: return null
+            return catching {
+                val manager = type.getMethod("getInstance").invoke(null)
+                val flag = type.getMethod("convertRetrieveFlag", Boolean::class.javaPrimitiveType).invoke(null, lowRes) as Int
+                type.getMethod("getTaskSnapshot", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                    .invoke(manager, taskId, flag)
+                    ?: type.getMethod("takeTaskSnapshot", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+                        .invoke(manager, taskId, false)
+            }.onFailure { lastError = (it as? java.lang.reflect.InvocationTargetException)?.targetException ?: it }
+                .getOrNull()
+        }
+
         /** The snapshot methods each source offers, for helper.log. */
         private fun describeSources(): String = snapshotSources().joinToString(" ; ") { source ->
             source.javaClass.name + ": " + source.javaClass.methods
@@ -128,23 +137,58 @@ class RootMain {
         }
 
         private fun saveSnapshot(taskId: Int, out: File): Boolean {
-            val snap = snapshot(taskId, lowRes = true) ?: snapshot(taskId, lowRes = false)
-            if (snap == null) {
-                System.err.println("task $taskId: Android has no snapshot. Last error: $lastError. Sources: " + describeSources())
-                return false
-            }
-            val buffer = snap.javaClass.getMethod("getHardwareBuffer").invoke(snap) as? HardwareBuffer ?: return false
-            val space = catching { snap.javaClass.getMethod("getColorSpace").invoke(snap) as? ColorSpace }.getOrNull()
-                ?: ColorSpace.get(ColorSpace.Named.SRGB)
-            val hardware = Bitmap.wrapHardwareBuffer(buffer, space) ?: return false
-            val bitmap = hardware.copy(Bitmap.Config.ARGB_8888, false) ?: return false
             // Thumbnails: at most 720 px tall is plenty.
-            val scaled = if (bitmap.height > MAX_EDGE) {
-                Bitmap.createScaledBitmap(bitmap, bitmap.width * MAX_EDGE / bitmap.height, MAX_EDGE, true)
-            } else bitmap
+            val scaled = bitmapOf(taskId, MAX_EDGE, report = true) ?: return false
             out.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
             out.setReadable(true, false)
             return true
+        }
+
+        /**
+         * Task [taskId]'s picture as a software bitmap at most [maxEdge] tall, or null. Works in any
+         * process that may read task pictures: this root helper, or Folark itself while it holds
+         * READ_FRAME_BUFFER (no helper start, no root, no JPEG round trip).
+         */
+        @JvmStatic
+        fun bitmapOf(taskId: Int, maxEdge: Int, report: Boolean = false): Bitmap? {
+            val snap = snapshot(taskId, lowRes = true) ?: snapshot(taskId, lowRes = false)
+            if (snap == null) {
+                if (report) System.err.println("task $taskId: Android has no snapshot. Last error: $lastError. Sources: " + describeSources())
+                return null
+            }
+            val hardware = try {
+                wrap(snap) ?: return null.also { if (report) System.err.println("task $taskId: snapshot (${snap.javaClass.name}) has no picture") }
+            } finally {
+                // Android 17: the snapshot holds its picture until told to let go.
+                catching { snap.javaClass.getMethod("closeBuffer").invoke(snap) }
+            }
+            val bitmap = hardware.copy(Bitmap.Config.ARGB_8888, false)
+                ?: return null.also { if (report) System.err.println("task $taskId: can't copy the hardware bitmap") }
+            if (bitmap.height <= maxEdge) return bitmap
+            val scaled = Bitmap.createScaledBitmap(bitmap, bitmap.width * maxEdge / bitmap.height, maxEdge, true)
+            if (scaled !== bitmap) bitmap.recycle()
+            return scaled
+        }
+
+        /** Closes [ids] through the task manager; how many went. This root helper, or Folark with REMOVE_TASKS. */
+        @JvmStatic
+        fun removeTasksDirect(ids: List<Int>): Int {
+            val manager = taskManager()
+            val remove = manager.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType)
+            return ids.count { id -> catching { remove.invoke(manager, id) == true }.getOrDefault(false) }
+        }
+
+        /**
+         * The snapshot's picture as a (hardware) bitmap: `wrapToBitmap()` on Android 17 (where
+         * `getHardwareBuffer()` stays empty), the hardware buffer before that.
+         */
+        private fun wrap(snap: Any): Bitmap? {
+            catching { snap.javaClass.getMethod("wrapToBitmap").invoke(snap) as? Bitmap }.getOrNull()?.let { return it }
+            val buffer = catching { snap.javaClass.getMethod("getHardwareBuffer").invoke(snap) as? HardwareBuffer }.getOrNull()
+                ?: return null
+            val space = catching { snap.javaClass.getMethod("getColorSpace").invoke(snap) as? ColorSpace }.getOrNull()
+                ?: ColorSpace.get(ColorSpace.Named.SRGB)
+            return Bitmap.wrapHardwareBuffer(buffer, space)
         }
 
         private const val MAX_EDGE = 720

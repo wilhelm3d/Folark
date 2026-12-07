@@ -18,6 +18,12 @@
 # stub into the APK, duplicating Vector's framework classes and breaking module loading.
 -dontwarn de.robv.android.xposed.**
 
+# Folark as Android's Recents app: its gesture receiver overrides Android's hidden
+# InputEventReceiver (compile-only stub, never packaged). Keep the names so the override stays one.
+-keep class org.arkikeskus.launcher.quickstep.** { *; }
+-dontwarn android.view.InputEventReceiver
+-dontwarn android.view.InputChannel
+
 # Release builds drop debug and verbose logging (warnings and errors stay).
 -assumenosideeffects class android.util.Log {
     public static int d(...);

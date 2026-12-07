@@ -77,7 +77,7 @@ internal fun IconShapeRow(selected: IconShape, onSelect: (IconShape) -> Unit) {
         Text(
             text = stringResource(R.string.settings_icon_shape),
             color = palette.text,
-            fontSize = 15.5.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
         )
         Text(
@@ -131,7 +131,7 @@ private fun ShapeTile(shape: IconShape, label: String, selected: Boolean, onClic
         Text(
             text = label,
             color = if (selected) Accent else palette.text,
-            fontSize = 11.5.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -211,7 +211,7 @@ private fun WallpaperThumb(file: File, onClick: () -> Unit) {
     LaunchedEffect(file) {
         picture = withContext(Dispatchers.IO) { decodeThumb(file) }
     }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
             .width(96.dp)

@@ -31,6 +31,10 @@ data class MotionSettings(
     val hapticsRecents: Boolean = true,
     /** Ticks when an icon or card is picked up, crosses into a drop zone and lands. */
     val hapticsDrag: Boolean = true,
+    /** A tick when something snaps into place: a widget size, a home page, the next widget in a stack, a slider step. */
+    val hapticsSnap: Boolean = true,
+    /** A short click when a folder opens or closes, edit mode starts or ends, or the notifications are pulled down. */
+    val hapticsConfirm: Boolean = true,
     /** How strong the haptics are ([HapticsStrength]), on top of the phone's own touch-feedback strength. */
     val hapticsStrength: HapticsStrength = HapticsStrength.MEDIUM,
     /** Folark's battery saver (both displays): off, on, or following the system's battery saver. */

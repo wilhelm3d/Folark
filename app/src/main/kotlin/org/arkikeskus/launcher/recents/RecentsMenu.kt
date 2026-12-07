@@ -123,7 +123,17 @@ internal fun RecentsMenuLayer(menu: RecentsMenuState, env: RecentsEnv) {
             else add(MenuItem(R.string.recents_menu_native_split, Glyph.SPLIT) { env.onNativeSplit(card) })
         }
         if (!card.isSplit) add(MenuItem(R.string.recents_menu_freeform, Glyph.FREEFORM) { env.onPopUp(card) })
+        // Picture-in-picture: the app in its little window, for apps that have one (video, maps).
+        if (env.more.canPip(card)) add(MenuItem(R.string.recents_menu_pip, Glyph.PIP) { env.more.onPip(card) })
+        // A second window of the same app beside the first (a browser, a document editor).
+        if (env.more.canTwice(card) && !env.coverScreen) add(MenuItem(R.string.recents_menu_twice, Glyph.SPLIT) { env.more.onTwice(card) })
+        if (card.tasks.any { env.thumb(it.taskId) != null }) add(MenuItem(R.string.recents_menu_text, Glyph.TEXT) { env.more.onText(card) })
         if (card.isSplit) add(MenuItem(R.string.recents_menu_unsplit, Glyph.UNSPLIT) { env.onUnsplit(card) })
+        // A pane of the split as a floating window, the other app keeping the screen.
+        if (card.isSplit) card.tasks.indices.forEach { i ->
+            val name = card.apps.getOrNull(i)?.label ?: return@forEach
+            add(MenuItem(R.string.recents_menu_pane_window, Glyph.FREEFORM, arg = name) { env.more.onPaneWindow(card, i) })
+        }
         // Keep this split: saved as an app pair, opened together again from home or the taskbar.
         if (card.isSplit && card.apps.none { it == null }) add(MenuItem(R.string.recents_menu_save_pair, Glyph.SAVE) { env.onSavePair(card) })
         // The split (two or three apps) as a shortcut on the home screen, opening together again.
@@ -152,7 +162,7 @@ internal fun RecentsMenuLayer(menu: RecentsMenuState, env: RecentsEnv) {
             menu.finish()
         }
     }
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(24.dp)
     val tint = env.settings.recents.glassTint
     val accent = env.accent
     val rise = with(LocalDensity.current) { 10.dp.toPx() }
@@ -221,16 +231,17 @@ internal fun RecentsMenuLayer(menu: RecentsMenuState, env: RecentsEnv) {
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Canvas(Modifier.size(22.dp)) { drawGlyph(item.glyph, color, card.pinned) }
-                    Text(stringResource(item.label), color = color, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text(if (item.arg != null) stringResource(item.label, item.arg) else stringResource(item.label), color = color, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
-private class MenuItem(val label: Int, val glyph: Glyph, val danger: Boolean = false, val action: () -> Unit)
+/** A row: [label] (with [arg] put into it when given), its glyph, and what a tap does. */
+private class MenuItem(val label: Int, val glyph: Glyph, val danger: Boolean = false, val arg: String? = null, val action: () -> Unit)
 
-private enum class Glyph { OPEN, SPLIT, SPLIT3, PEEK, FREEFORM, UNSPLIT, PIN, INFO, CLOSE, SAVE, MUTE, UNMUTE, HOME }
+private enum class Glyph { OPEN, SPLIT, SPLIT3, PEEK, FREEFORM, UNSPLIT, PIN, INFO, CLOSE, SAVE, MUTE, UNMUTE, HOME, PIP, TEXT }
 
 /**
  * Places the menu just below [at], centred on it, always fully on screen (above it if no room
@@ -305,6 +316,18 @@ private fun DrawScope.drawGlyph(glyph: Glyph, color: Color, pinned: Boolean) {
             // A big pane and a thin strip at its edge.
             drawRoundRect(color, Offset(w * 0.26f, w * 0.14f), Size(w * 0.68f, w * 0.72f), r, style = stroke)
             drawRoundRect(color, Offset(w * 0.06f, w * 0.22f), Size(w * 0.1f, w * 0.56f), CornerRadius(w * 0.05f))
+        }
+        Glyph.PIP -> {
+            // A screen with a small filled window in its lower right corner.
+            drawRoundRect(color, Offset(w * 0.06f, w * 0.14f), Size(w * 0.88f, w * 0.72f), r, style = stroke)
+            drawRoundRect(color, Offset(w * 0.5f, w * 0.48f), Size(w * 0.34f, w * 0.26f), CornerRadius(w * 0.06f))
+        }
+        Glyph.TEXT -> {
+            // A frame with three lines of text, the last one short.
+            drawRoundRect(color, Offset(w * 0.06f, w * 0.14f), Size(w * 0.88f, w * 0.72f), r, style = stroke)
+            drawLine(color, Offset(w * 0.24f, w * 0.36f), Offset(w * 0.76f, w * 0.36f), stroke.width, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.24f, w * 0.5f), Offset(w * 0.76f, w * 0.5f), stroke.width, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.24f, w * 0.64f), Offset(w * 0.54f, w * 0.64f), stroke.width, StrokeCap.Round)
         }
         Glyph.FREEFORM -> {
             drawRoundRect(color, Offset(w * 0.06f, w * 0.1f), Size(w * 0.88f, w * 0.8f), r, style = stroke)

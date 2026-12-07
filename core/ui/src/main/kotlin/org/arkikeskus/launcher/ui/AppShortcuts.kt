@@ -111,8 +111,17 @@ object AppShortcuts {
         catching { launcherApps.pinShortcuts(packageName, shortcutIds, user) }
     }
 
-    /** Resolves a pinned shortcut's current label + icon (rasterized). Null if it no longer exists. */
-    fun resolve(context: Context, packageName: String, shortcutId: String, userSerial: Long): Resolved? {
+    /**
+     * Resolves a pinned shortcut's current label + icon (rasterized). Null if it no longer exists.
+     * [restyle] may swap the icon (the themed style); when it gives null the icon stays its own.
+     */
+    fun resolve(
+        context: Context,
+        packageName: String,
+        shortcutId: String,
+        userSerial: Long,
+        restyle: (android.graphics.drawable.Drawable) -> android.graphics.drawable.Drawable? = { null },
+    ): Resolved? {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return null
         val user = userForSerial(context, userSerial) ?: return null
         return catching {
@@ -124,9 +133,9 @@ object AppShortcuts {
                 ?: return@catching null
             val label = (info.longLabel ?: info.shortLabel)?.toString() ?: shortcutId
             val density = context.resources.displayMetrics.densityDpi
-            val drawable = launcherApps.getShortcutIconDrawable(info, density)
+            val drawable = launcherApps.getShortcutIconDrawable(info, density)?.let { restyle(it) ?: it }
             val icon = drawable?.let {
-                val size = 168
+                val size = (56 * context.resources.displayMetrics.density).toInt().coerceIn(144, 256)
                 val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 it.setBounds(0, 0, size, size)
                 it.draw(Canvas(bitmap))

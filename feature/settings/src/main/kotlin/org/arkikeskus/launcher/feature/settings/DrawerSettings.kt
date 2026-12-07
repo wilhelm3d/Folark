@@ -116,7 +116,7 @@ internal fun AppDrawerSection(
             Text(
                 text = stringResource(R.string.settings_drawer_accent_from_theme),
                 color = palette.dim,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(vertical = 4.dp),
             )

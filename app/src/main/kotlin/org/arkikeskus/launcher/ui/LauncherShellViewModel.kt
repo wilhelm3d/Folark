@@ -4,6 +4,7 @@ package org.arkikeskus.launcher.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,6 +53,7 @@ class LauncherShellViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     launcherAppsSource: LauncherAppsSource,
     private val badgeRepository: NotificationBadgeRepository,
+    private val splitCoordinator: org.arkikeskus.launcher.data.SplitCoordinator,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val _screenType = MutableStateFlow(ScreenType.OUTER)
@@ -85,6 +87,20 @@ class LauncherShellViewModel @Inject constructor(
     val notifications: StateFlow<List<StatusNotification>> = badgeRepository.allNotifications
 
     fun dismissNotification(key: String) = badgeRepository.cancelNotification(key)
+
+    /**
+     * Opens [notification] in split screen beside the app used last; when no split can be made it
+     * opens on its own, and a short note says so.
+     */
+    fun openNotificationBeside(notification: org.arkikeskus.launcher.data.StatusNotification) {
+        val intent = notification.contentIntent ?: return
+        viewModelScope.launch {
+            if (!splitCoordinator.openBesideOrOpen(intent, notification.packageName, notification.userSerial)) {
+                android.widget.Toast.makeText(context, org.arkikeskus.launcher.ui.R.string.popup_notification_beside_failed, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            if (notification.autoCancel) badgeRepository.cancelNotification(notification.key)
+        }
+    }
 
     /** New notifications as they arrive, to nudge their apps' icons. */
     val nudges: SharedFlow<NotificationNudge> = badgeRepository.nudges

@@ -119,9 +119,9 @@ internal fun StartSection(
             R.string.settings_start_new_recents to SettingsCategory.RECENTS,
             R.string.settings_start_new_drawer to SettingsCategory.APP_DRAWER,
             R.string.settings_start_new_split to SettingsCategory.SPLIT,
-            R.string.settings_start_new_motion to SettingsCategory.MOTION,
+            R.string.settings_start_new_folders to SettingsCategory.DOCK_FOLDERS,
             R.string.settings_start_new_icons to SettingsCategory.ICONS,
-            R.string.settings_start_new_haptics to SettingsCategory.MOTION,
+            R.string.settings_start_new_live to SettingsCategory.ICONS,
         )
         news.forEachIndexed { i, (text, category) ->
             if (i > 0) ExpressiveRowDivider()
@@ -137,7 +137,7 @@ private fun StatusRow(ok: Boolean, okText: String, todoText: String, onFix: () -
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .then(if (ok) Modifier else Modifier.clickable(onClick = onFix))
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -168,14 +168,14 @@ private fun NewsRow(text: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(text = text, color = palette.text, fontSize = 14.5.sp, lineHeight = 19.sp)
+            Text(text = text, color = palette.text, fontSize = 14.sp, lineHeight = 19.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.dim, modifier = Modifier.size(20.dp))
     }

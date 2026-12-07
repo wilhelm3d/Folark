@@ -228,7 +228,7 @@ internal fun PinnedCategoryPreview(
                     Text(
                         text = stringResource(part.label),
                         color = if (selected) Color.White else palette.dim,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         modifier = Modifier

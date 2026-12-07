@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.content.Context
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -206,7 +207,7 @@ private fun SupportModuleLogRow() {
             SelectionContainer {
                 Text(
                     shown,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LauncherFontFamily.Monospace,
                     fontSize = 10.sp,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
@@ -256,7 +257,7 @@ private fun ScreenshotCheckRow() {
             SelectionContainer {
                 Text(
                     text,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LauncherFontFamily.Monospace,
                     fontSize = 11.sp,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )

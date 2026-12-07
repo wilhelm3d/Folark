@@ -5,7 +5,6 @@ import org.arkikeskus.launcher.feature.taskbar.R
 import android.app.PendingIntent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.os.Process
 import android.view.Gravity
 import android.widget.TextView
 import android.widget.Toast
@@ -74,14 +73,13 @@ internal fun AppTaskbar.openSplitPick(app: AppItem, right: Boolean, three: Boole
 internal fun AppTaskbar.openBeside(intent: android.app.PendingIntent, packageName: String, userSerial: Long) {
     val coordinator = split
     scope.launch {
-        val userId = catching {
-            context.getSystemService(android.os.UserManager::class.java)?.getUserForSerialNumber(userSerial)?.hashCode()
-        }.getOrNull() ?: (Process.myUid() / 100_000)
-        val ok = coordinator != null && coordinator.openBeside(intent, packageName, userId)
-        if (!ok) {
-            Toast.makeText(context, R.string.taskbar_live_split_failed, Toast.LENGTH_SHORT).show()
+        val ok = if (coordinator != null) {
+            coordinator.openBesideOrOpen(intent, packageName, userSerial)
+        } else {
             PendingIntents.sendFromForeground(context, intent)
+            false
         }
+        if (!ok) Toast.makeText(context, R.string.taskbar_live_split_failed, Toast.LENGTH_SHORT).show()
     }
 }
 

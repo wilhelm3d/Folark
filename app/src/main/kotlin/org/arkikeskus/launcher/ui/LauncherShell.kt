@@ -126,6 +126,8 @@ fun LauncherShell(
         enabled = shellSettings.live.popupNotifications,
         notifications = statusNotifications,
         dismiss = viewModel::dismissNotification,
+        // Beside the last app, on the big screen when Settings ▸ Split screen allows it.
+        openBeside = if (screenType == org.arkikeskus.launcher.model.ScreenType.INNER && shellSettings.recents.notificationSplit) viewModel::openNotificationBeside else null,
     )
     val iconNudges = rememberIconNudges(
         nudges = viewModel.nudges,

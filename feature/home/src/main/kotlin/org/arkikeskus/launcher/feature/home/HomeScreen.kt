@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.data.Haptics
+import org.arkikeskus.launcher.ui.component.HapticOnChange
 import org.arkikeskus.launcher.feature.home.widgets.BadgeCounts
 import org.arkikeskus.launcher.feature.home.widgets.WidgetDragController
 import org.arkikeskus.launcher.feature.home.workspace.Workspace
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.arkikeskus.launcher.model.AppItem
+import org.arkikeskus.launcher.model.FoldState
 import org.arkikeskus.launcher.model.HomeGesture
 import org.arkikeskus.launcher.model.IconSwipe
 import org.arkikeskus.launcher.model.ScreenType
@@ -51,6 +54,7 @@ import org.arkikeskus.launcher.ui.DragSource
 import org.arkikeskus.launcher.ui.HomeDragController
 import org.arkikeskus.launcher.ui.RenameDialog
 import org.arkikeskus.launcher.ui.component.LocalBatterySaver
+import org.arkikeskus.launcher.ui.component.LocalFoldState
 import org.arkikeskus.launcher.ui.component.LocalHomeCovered
 import org.arkikeskus.launcher.ui.component.LocalScreenType
 import org.arkikeskus.launcher.ui.rememberHomeDragController
@@ -107,6 +111,8 @@ fun HomeScreen(
     // The app whose "Add to folder" is open: the non-drag way into a home folder.
     var folderTarget by remember { mutableStateOf<AppItem?>(null) }
     var openFolderId by remember { mutableStateOf<Long?>(null) }
+    // A short click as a folder opens and as it closes.
+    HapticOnChange({ openFolderId != null }, Haptics.Event.CONFIRM)
     // Empty-area long-press options popup (anchor + whether it flips above the press point).
     var homeOptions by remember { mutableStateOf<Pair<IntOffset, Boolean>?>(null) }
     // Page the workspace should show after a page was added or removed from the empty-area menu.
@@ -124,6 +130,8 @@ fun HomeScreen(
     }
     // Leaving home (an app opens, the screen goes off) ends edit mode; so does Back.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { homeEdit.stop() }
+    // A short click as edit mode starts and ends.
+    HapticOnChange({ homeEdit.editing }, Haptics.Event.CONFIRM)
     androidx.activity.compose.BackHandler(enabled = homeEdit.editing) { homeEdit.stop() }
     // Uninstall and App info as drop targets (HomeDragController): they need a Context.
     DisposableEffect(dragController, context) {
@@ -184,10 +192,14 @@ fun HomeScreen(
     fun executeAction(action: HomeGesture) =
         runHomeGesture(context, action, settings.recents.enabled, onOpenDrawer, widgets.message)
 
+    val foldState = LocalFoldState.current
+    val isLaptop = foldState == FoldState.LAPTOP
+    val isStand = foldState == FoldState.STAND
+
     // Half folded (and the setting on): where the hinge is decides the layout, see HalfFold.kt.
     val halfFoldHinge = if (settings.fold.halfOpenedModeEnabled) rememberHalfFoldHinge() else null
-    val tabletopHinge = halfFoldHinge?.takeIf { it.acrossScreen }
-    val bookFold = halfFoldHinge != null && !halfFoldHinge.acrossScreen
+    val tabletopHinge = halfFoldHinge?.takeIf { it.acrossScreen || isLaptop || isStand }
+    val bookFold = halfFoldHinge != null && !halfFoldHinge.acrossScreen && !isLaptop && !isStand
 
     val widgetLooks by viewModel.widgetLooks.collectAsStateWithLifecycle()
     ProvideHomeLocals(settings, widgetLooks) {
@@ -197,8 +209,9 @@ fun HomeScreen(
         val parallaxOffset = remember { mutableStateOf<State<Offset>?>(null) }
         HomeParallax(enabledSetting = settings.home.parallaxWallpaper, out = parallaxOffset)
         // Half folded: home leans with the hinge (HingeTilt.kt), read in the layer below.
+        // In laptop or stand pose, the device is already parked/propped: skip the tilt lean to save GPU cycles.
         val hingeFold = rememberHingeFold(
-            enabled = settings.fold.hingeTilt && halfFoldHinge != null && !LocalBatterySaver.current && !LocalHomeCovered.current,
+            enabled = settings.fold.hingeTilt && halfFoldHinge != null && !isLaptop && !isStand && !LocalBatterySaver.current && !LocalHomeCovered.current,
         )
     Box(
         modifier = modifier
@@ -428,7 +441,7 @@ fun HomeScreen(
     HomeSplitRequests(dragController, viewModel)
 
     // "Change icon" was chosen for an app (from a menu on home, the dock or the drawer).
-    HomeIconPicker(dragController)
+    HomeIconPicker(dragController, themed = settings.icons.useThemedIcons && settings.icons.iconPack.isBlank())
 
     val menu = menuTarget
     if (menu != null) {

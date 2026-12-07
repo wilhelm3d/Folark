@@ -147,6 +147,12 @@
     <string name="settings_drawer_tabs_exclusive_desc">An app you put in a tab is shown only there, not in All too (search still finds it)</string>
     <string name="settings_notification_split">Notifications into split screen</string>
     <string name="settings_notification_split_desc">Long-press a notification in Folark\'s notifications widget, or tap Split on the taskbar\'s live card, to open it beside the app you used last</string>
+    <string name="settings_share_beside">Share beside</string>
+    <string name="settings_share_beside_desc">\"Open beside\" in Android\'s share sheet: what you share opens in the app you pick, side by side with the app it came from</string>
+    <string name="settings_divider_spring">Springy divider</string>
+    <string name="settings_divider_spring_desc">When Folark moves the divider (sizes, the ⅓ and ⅔ stops) it settles with a small bounce (needs Folark\'s module)</string>
+    <string name="settings_hun_other_side">Notifications on the other side</string>
+    <string name="settings_hun_other_side_desc">In split screen, pop-up notifications appear over the half you are not using, not over the one you type in (inner screen; needs Folark\'s module and a System UI restart)</string>
     <string name="settings_aspect_ratio_menu">\"Aspect ratio…\" in app menus</string>
     <string name="settings_aspect_ratio_menu_desc">Opens Android\'s own aspect ratio page for the app (full screen, 16:9, 4:3…), to stop a letterboxed app from leaving bars on the inner screen. Shown only where the phone has that page</string>
     <string name="settings_search_settings_pages">Settings pages in search</string>

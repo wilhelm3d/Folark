@@ -79,6 +79,11 @@ class IconPickerViewModel @Inject constructor(
         settingsRepository.setIconShape(appItem.key, shape)
     }
 
+    /** Gives [appItem]'s themed icon the glyph colour [rgb] (0xRRGGBB); null: the theme's again. */
+    fun setGlyphColour(appItem: AppItem, rgb: Int?) = viewModelScope.launch {
+        settingsRepository.setCustomIcon(appItem.key, rgb?.let { org.arkikeskus.launcher.model.IconTint.value(it) })
+    }
+
     /** Returns [appItem] to its normal icon. */
     fun clearCustomIcon(appItem: AppItem) = viewModelScope.launch {
         settingsRepository.setCustomIcon(appItem.key, null)

@@ -1,6 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
-import android.content.Context
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.foundation.Image
@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +54,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.data.IconShapes
 import org.arkikeskus.launcher.model.AppItem
-import org.arkikeskus.launcher.model.FolderTheme
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.PopupTheme
 import org.arkikeskus.launcher.ui.component.AppIcon
@@ -178,7 +176,7 @@ internal fun HomeThemePreview(settings: LauncherSettings, modifier: Modifier = M
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(Color.Black.copy(alpha = s.dock.backgroundOpacity.coerceIn(0f, 1f)))
                     .padding(vertical = 8.dp),
             ) {
@@ -214,7 +212,7 @@ internal fun GlassBlurPreview(settings: LauncherSettings, modifier: Modifier = M
         LiquidGlassContainer(
             blurRadiusDp = s.drawer.glassBlurRadius,
             darkTintAlpha = s.drawer.glassDarkTint,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp),
@@ -225,7 +223,7 @@ internal fun GlassBlurPreview(settings: LauncherSettings, modifier: Modifier = M
                 modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Accent),
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Accent),
                     contentAlignment = Alignment.Center,
                 ) { Text("Fx", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
                 Column(modifier = Modifier.weight(1f)) {
@@ -237,7 +235,7 @@ internal fun GlassBlurPreview(settings: LauncherSettings, modifier: Modifier = M
                             (s.drawer.glassDarkTint * 100).roundToInt(),
                         ),
                         color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                     )
                 }
             }
@@ -345,11 +343,10 @@ internal fun BoxScope.Backdrop(path: String, blur: Float, dim: Float) {
 @Composable
 private fun rememberBackdrop(path: String): ImageBitmap? {
     if (path.isBlank()) return null
-    val context = LocalContext.current
     var picture by remember(path) { mutableStateOf(backdropCache[path]) }
     LaunchedEffect(path) {
         if (picture == null) {
-            picture = withContext(Dispatchers.IO) { loadPicture(context, path) }?.also { backdropCache[path] = it }
+            picture = withContext(Dispatchers.IO) { loadPicture(path) }?.also { backdropCache[path] = it }
         }
     }
     return picture
@@ -358,7 +355,7 @@ private fun rememberBackdrop(path: String): ImageBitmap? {
 /** Decoded pictures by path (a settings session shows one or two). */
 private val backdropCache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
 
-private fun loadPicture(context: Context, path: String): ImageBitmap? = catching {
+private fun loadPicture(path: String): ImageBitmap? = catching {
     val file = File(path)
     if (!file.exists()) return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -401,7 +398,7 @@ private fun WidgetCard(s: LauncherSettings, modifier: Modifier, solid: Boolean =
                     "%d dp".format(s.widgets.stackCornerRadius),
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LauncherFontFamily.Monospace,
                 )
             }
         }
@@ -435,12 +432,10 @@ private fun FolderTile(s: LauncherSettings, apps: List<AppItem>, size: Dp) {
             }
         }
     }
-    val solid = when (s.folders.theme) {
-        FolderTheme.DARK -> Color(0xE6131418)
-        FolderTheme.LIGHT -> Color(0xEBF5F5F7)
-        FolderTheme.ACCENT -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-        else -> null
-    }
+    val solid = org.arkikeskus.launcher.ui.component.folderSolidColor(
+        s.folders.theme,
+        s.icons.themedIconStyle.takeIf { s.icons.useThemedIcons && s.icons.iconPack.isBlank() },
+    )
     if (solid == null) {
         LiquidGlassContainer(
             blurRadiusDp = s.drawer.glassBlurRadius,
@@ -490,7 +485,7 @@ private fun MenuCard(theme: PopupTheme, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(palette.btn)
                     .padding(horizontal = 8.dp, vertical = 7.dp),
             ) {

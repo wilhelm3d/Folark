@@ -44,10 +44,12 @@ internal object TaskbarVisibility {
         val alwaysApps: Set<String> = emptySet(),
         val autoHideApps: Set<String> = emptySet(),
         val miniApps: Set<String> = emptySet(),
+        /** Desktop mode / external display active (e.g. Motorola Ready For / desktop windowing). */
+        val desktopMode: Boolean = false,
     )
 
     /** Whether the taskbar takes any form at all. */
-    fun active(f: Facts): Boolean = f.enabled && f.screenOn && !f.keyguardLocked && f.hasContent
+    fun active(f: Facts): Boolean = f.enabled && f.screenOn && !f.keyguardLocked && f.hasContent && !f.desktopMode
 
     fun mode(f: Facts): Mode {
         if (!active(f)) return Mode.NONE

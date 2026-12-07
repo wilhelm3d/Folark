@@ -63,6 +63,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import org.arkikeskus.launcher.ui.component.HapticOnChange
 
 // The widget edit overlay: resize handles and its edit bar (split out of Workspace.kt).
 
@@ -106,6 +107,8 @@ internal fun WidgetEditOverlay(
     var okY by remember(widget.rowId) { mutableIntStateOf(widget.cellY) }
     var okSx by remember(widget.rowId) { mutableIntStateOf(widget.spanX) }
     var okSy by remember(widget.rowId) { mutableIntStateOf(widget.spanY) }
+    // A tick at each new size while a handle is dragged.
+    HapticOnChange({ sx to sy })
 
     val currentCanFit by rememberUpdatedState(canFit)
     var previewing by remember(widget.rowId) { mutableStateOf(false) }
@@ -232,8 +235,8 @@ internal fun WidgetEditOverlay(
             .onSizeChanged { barSize = it }
             // Hidden for the one frame before its size is known, so it never jumps into place.
             .graphicsLayer { alpha = if (barSize == IntSize.Zero) 0f else 1f }
-            .shadow(8.dp, RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
+            .shadow(8.dp, RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, borderColor.copy(alpha = 0.35f)),
     ) {

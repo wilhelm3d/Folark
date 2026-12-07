@@ -47,6 +47,8 @@ class RecentsHook : IXposedHookLoadPackage {
             SplitThreeHook.install(loader, ::log)
             StatusBarPaddingHook.install(loader, ::log)
             DividerStopsHook.install(loader, ::log)
+            HeadsUpSideHook.install(loader, ::log)
+            ShadeDockHook.install(loader, ::log)
             return
         }
         val helper = find("com.android.quickstep.OverviewCommandHelper", loader)

@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home.widgets
 
+import org.arkikeskus.launcher.data.Haptics
 import org.arkikeskus.launcher.feature.home.HomeEntry
 import org.arkikeskus.launcher.feature.home.PendingWidget
 import org.arkikeskus.launcher.feature.home.PlacedBuiltin
@@ -161,7 +162,11 @@ internal fun WidgetStackContainer(
                     if (claimed && abs(total.y) > slop * 2f) {
                         val step = if (total.y < 0f) 1 else -1
                         val next = ((pagerState.currentPage + step) % itemCount + itemCount) % itemCount
-                        stackScope.launch { pagerState.animateScrollToPage(next) }
+                        stackScope.launch {
+                            pagerState.animateScrollToPage(next)
+                            // A tick as the next widget lands (only for a swipe, not the timer or Now playing).
+                            Haptics.play(stackContext, Haptics.Event.TICK)
+                        }
                     }
                 }
             },
@@ -241,6 +246,7 @@ internal fun WidgetStackContainer(
                                 HomeItemEntity.BUILTIN_INTERACTIVE_NOTIFICATIONS -> InteractiveNotificationWidget(Modifier.fillMaxSize())
                                 HomeItemEntity.BUILTIN_MEDIA, HomeItemEntity.BUILTIN_TOP_APPS,
                                 HomeItemEntity.BUILTIN_STATS, HomeItemEntity.BUILTIN_NOTE, HomeItemEntity.BUILTIN_CLIPBOARD, HomeItemEntity.BUILTIN_MIXER,
+                                HomeItemEntity.BUILTIN_RECENTS,
                                 HomeItemEntity.BUILTIN_WEATHER_DAY, HomeItemEntity.BUILTIN_WEATHER_BIG ->
                                     BuiltinWidget(child.type, Modifier.fillMaxSize())
                                 else -> SmartspaceWidget(Modifier.fillMaxSize())

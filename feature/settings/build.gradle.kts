@@ -4,6 +4,12 @@ plugins {
 
 android {
     namespace = "org.arkikeskus.launcher.feature.settings"
+    testOptions.unitTests.isIncludeAndroidResources = true
+    // Screenshot references (src/test/screenshots): -Pfolark.recordScreenshots writes them anew.
+    testOptions.unitTests.all {
+        it.systemProperty("folark.recordScreenshots", project.hasProperty("folark.recordScreenshots").toString())
+        it.inputs.files(project.fileTree("src/test/screenshots"))
+    }
 }
 
 dependencies {
@@ -23,4 +29,6 @@ dependencies {
     testImplementation(libs.androidx.room.runtime)
     testImplementation(libs.robolectric)
     testImplementation(libs.coil.core)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

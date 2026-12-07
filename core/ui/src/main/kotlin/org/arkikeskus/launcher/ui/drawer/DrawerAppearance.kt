@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.ui.drawer
 
+import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,8 +76,8 @@ fun drawerStyleSpec(style: DrawerStyle): DrawerStyleSpec = when (style) {
         fontFamily = null, handleWidth = 44.dp,
     )
     DrawerStyle.NOTHING_OS -> DrawerStyleSpec(
-        corner = 14.dp, searchShape = RoundedCornerShape(10.dp), searchOutlined = true,
-        fontFamily = FontFamily.Monospace, handleWidth = 28.dp,
+        corner = 14.dp, searchShape = RoundedCornerShape(12.dp), searchOutlined = true,
+        fontFamily = LauncherFontFamily.Monospace, handleWidth = 28.dp,
     )
     DrawerStyle.MOTO -> DrawerStyleSpec(
         corner = 24.dp, searchShape = RoundedCornerShape(50), searchOutlined = false,

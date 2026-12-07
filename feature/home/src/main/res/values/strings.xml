@@ -162,6 +162,9 @@
     <string name="icon_picker_empty">No icons found</string>
     <string name="icon_picker_reset">Use default icon</string>
     <string name="icon_picker_shape">Shape</string>
+    <!-- Themed icons: this one app's glyph in a colour of its own. -->
+    <string name="icon_picker_glyph">Themed icon colour</string>
+    <string name="icon_picker_glyph_theme">Theme</string>
     <string name="icon_shape_follow">Like the others</string>
     <string name="icon_shape_system">System</string>
     <string name="icon_shape_circle">Circle</string>
@@ -184,9 +187,21 @@
     <string name="stats_widget_name">Device status</string>
     <string name="stats_widget_storage">Storage</string>
     <string name="stats_widget_temp">Temp</string>
+    <string name="charge_profile_name">Charging</string>
+    <string name="charge_profile_off">Off</string>
+    <string name="charge_profile_fast">Fast</string>
+    <string name="charge_profile_care">Care</string>
+    <string name="charge_profile_morning">Morning</string>
+    <string name="charge_status_ma">%1$d mA</string>
+    <string name="charge_status_paused_limit">Paused at limit</string>
+    <string name="charge_status_paused_heat">Paused · warm</string>
+    <string name="charge_status_needs_root">Needs root</string>
     <string name="battery_full_in_min">Full in %d min</string>
     <string name="battery_full_in_hm">Full in %1$d h %2$02d min</string>
     <string name="notif_hide_channel">Hide this notification type from Folark</string>
+    <string name="note_to_journal">Save in %1$s</string>
+    <string name="note_open_journal">Open %1$s</string>
+    <string name="note_journal_failed">%1$s didn\'t open</string>
     <string name="note_checklist_hint">Start a line with \"[ ] \" to make it a checkbox — tap the box right on the widget.</string>
     <string name="stats_widget_memory">Memory</string>
     <string name="stats_widget_bluetooth_allow">Allow</string>
@@ -225,9 +240,17 @@
     <string name="clipboard_widget_title">Clipboard</string>
     <string name="clipboard_widget_empty">Copy something, then come back home: it shows up here</string>
     <string name="clipboard_copy">Copy again</string>
+    <!-- What a copied text opens as, from the clipboard card (read out by TalkBack). -->
+    <string name="clipboard_call">Call this number</string>
+    <string name="clipboard_mail">Write to this address</string>
+    <string name="clipboard_open">Open this link</string>
+    <string name="clipboard_map">Show on a map</string>
     <string name="clipboard_copied">Copied</string>
     <string name="clipboard_clear">Clear all</string>
     <string name="mixer_widget_name">Media mixer</string>
+    <string name="recents_widget_name">Recent apps</string>
+    <string name="recents_widget_empty">No recent apps</string>
+    <string name="recents_widget_running">Active</string>
     <string name="mixer_widget_title">Playing</string>
     <string name="mixer_per_app">Per-app volume</string>
     <string name="mixer_nothing_playing">Nothing is playing</string>

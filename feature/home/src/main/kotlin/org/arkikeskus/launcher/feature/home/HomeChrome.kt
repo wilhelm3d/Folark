@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.data.Haptics
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -165,6 +166,8 @@ internal fun ProvideHomeLocals(
             openColumns = settings.folders.openColumns,
             openSize = settings.folders.openSize,
             directApps = settings.folders.directApps,
+            // Themed icons (no icon pack, which takes over from them): "Like icons" folders follow their style.
+            icons = settings.icons.themedIconStyle.takeIf { settings.icons.useThemedIcons && settings.icons.iconPack.isBlank() },
         ),
         // Force the workspace left-to-right even in RTL locales (ar/he/fa/ur). The grid renders with
         // RTL-aware Modifier.offset {} but the drag/drop, drop-ring and popup-anchor math is all
@@ -215,7 +218,11 @@ internal fun runHomeGesture(
     message: (Int) -> Unit,
 ) {
     when (action) {
-        HomeGesture.NOTIFICATIONS -> NotificationShade.expand(context)
+        HomeGesture.NOTIFICATIONS -> {
+            // A short click the moment the pull counts, before the shade comes down.
+            Haptics.play(context, Haptics.Event.CONFIRM)
+            NotificationShade.expand(context)
+        }
         HomeGesture.DRAWER -> onOpenDrawer()
         HomeGesture.SEARCH -> onOpenDrawer()
         HomeGesture.LOCK -> {

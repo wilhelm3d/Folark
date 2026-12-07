@@ -276,6 +276,92 @@ class SplitCoordinator @Inject constructor(
         return formed
     }
 
+    /**
+     * [openBeside] for a notification whose profile is known by its serial number ([userSerial],
+     * as notifications carry it); when no split can be made it opens on its own, as a tap would.
+     * False in that case, so a caller can say why.
+     */
+    suspend fun openBesideOrOpen(intent: PendingIntent, packageName: String, userSerial: Long): Boolean {
+        val userId = catching {
+            context.getSystemService(android.os.UserManager::class.java)?.getUserForSerialNumber(userSerial)?.hashCode()
+        }.getOrNull() ?: (android.os.Process.myUid() / 100_000)
+        if (openBeside(intent, packageName, userId)) return true
+        withContext(Dispatchers.Main) { PendingIntents.sendFromForeground(context, intent) }
+        return false
+    }
+
+    // ------------------------------------------------------------------ the same app twice
+
+    /**
+     * A second window of [app] beside its first, for apps that allow several windows (a browser,
+     * a document editor): [component] (the app's launch activity, in Folark's own profile) is
+     * started as a new task in the right half, the running window goes left. False when no split
+     * can be made, or Android kept the app to one window (no new task came up).
+     */
+    suspend fun openTwice(app: SplitApp, component: android.content.ComponentName): Boolean {
+        val route = route()
+        if (!route.any) return false
+        val (first, read) = running(app, route.root) ?: open(app, route.root) ?: return false
+        val before = read.snapshot.tasks.filter { it.isApp(app.packageName) }.map { it.id }.toSet()
+        val launch = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            .setComponent(component)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        val formed = (route.native && twiceNatively(launch, app.packageName, first, before, route.root)) ||
+            (route.commands && twiceByCommands(launch, app.packageName, first, before, route.root))
+        if (formed) Haptics.play(context, Haptics.Event.SPLIT)
+        return formed
+    }
+
+    /** The module's `startIntentAndTask`: the new window on the right, the running one ([first]) on the left. */
+    private suspend fun twiceNatively(launch: android.content.Intent, packageName: String, first: Int, before: Set<Int>, root: Boolean): Boolean {
+        val pending = PendingIntent.getActivity(
+            context, TWICE_REQUEST, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        exitFirst(first, root)
+        SplitEvents.forget(listOf(first))
+        val userId = android.os.Process.myUid() / PER_USER_RANGE
+        if (!SplitThree.startIntentAndTask(context, pending, userId, first, intentOnRight = true)) return false
+        return awaitSecondWindow(packageName, before, first, root) != null
+    }
+
+    /** WM Shell's commands: the new window opened, the running one brought over it and moved left. */
+    private suspend fun twiceByCommands(launch: android.content.Intent, packageName: String, first: Int, before: Set<Int>, root: Boolean): Boolean {
+        exitFirst(first, root)
+        val started = withContext(Dispatchers.Main) { catching { context.startActivity(launch) }.isSuccess }.also { ShellSplit.forget() }
+        if (!started) return false
+        val second = awaitNewTask(packageName, before, root) ?: return false
+        delay(PARTNER_SETTLE_MS)
+        val (t1, read) = bringToFront(SplitApp(packageName, null, first), root) ?: return false
+        delay(FRONT_SETTLE_MS)
+        SplitEvents.forget(listOf(t1, second))
+        val moved = withContext(Dispatchers.IO) {
+            ShellSplit.moveToSide(context, t1, right = false, root = root, read = read.fresh(root))
+        }
+        return moved && awaitInSplit(listOf(t1, second), root)
+    }
+
+    /** A task of [packageName] that wasn't there before ([before]), once it is running. */
+    private suspend fun awaitNewTask(packageName: String, before: Set<Int>, root: Boolean): Int? = withContext(Dispatchers.IO) {
+        repeat(FIND_TRIES * 2) {
+            val read = ShellSplit.snapshot(context, root)
+            read?.tasks?.firstOrNull { it.isApp(packageName) && it.id !in before }?.let { return@withContext it.id }
+            delay(FIND_RETRY_MS * 2)
+        }
+        null
+    }
+
+    /** The new window's task once it and [first] are both in split stages (null: it never came, or not as a split). */
+    private suspend fun awaitSecondWindow(packageName: String, before: Set<Int>, first: Int, root: Boolean): Int? = withContext(Dispatchers.IO) {
+        repeat(VERIFY_TRIES * 2) {
+            delay(VERIFY_STEP_MS)
+            val read = ShellSplit.snapshot(context, root) ?: return@repeat
+            val id = read.tasks.firstOrNull { it.isApp(packageName) && it.id !in before }?.id ?: return@repeat
+            if (read.isStaged(id) && read.isStaged(first)) return@withContext id
+        }
+        null
+    }
+
     private suspend fun intentNatively(intent: PendingIntent, packageName: String, userId: Int, partner: SplitApp, root: Boolean): Boolean {
         val id = partner.taskId ?: return false
         exitFirst(id, root)
@@ -398,7 +484,7 @@ class SplitCoordinator @Inject constructor(
         fun picker(selfDock: Boolean) = picker(first, selfDock)
         val route = route()
         // With Folark's module: the picker opens hidden and docks itself beside the first app.
-        if (!three && route.native && pickerNatively(first, firstOnRight, ::picker, route.root)) return
+        if (!three && route.native && pickerNatively(first, ::picker, route.root)) return
         // Three apps don't fit a half: that picker opens full screen and builds the split after.
         if (three || !route.commands) {
             withContext(Dispatchers.Main) { catching { context.startActivity(picker(false), noAnim) } }
@@ -428,7 +514,7 @@ class SplitCoordinator @Inject constructor(
      * can't be found or opened (the caller then falls back to another way).
      */
     private suspend fun pickerNatively(
-        first: SplitApp, firstOnRight: Boolean, picker: (SplitApp, Boolean) -> android.content.Intent, root: Boolean,
+        first: SplitApp, picker: (SplitApp, Boolean) -> android.content.Intent, root: Boolean,
     ): Boolean {
         val (id, _) = running(first, root) ?: open(first, root) ?: return false
         exitFirst(id, root)
@@ -602,6 +688,7 @@ class SplitCoordinator @Inject constructor(
 
     private companion object {
         const val PICKER_REQUEST = 0x5911
+        const val TWICE_REQUEST = 0x5912
         const val PER_USER_RANGE = 100_000
         /** How long to wait for System UI to report a split change before reading the window list. */
         const val EVENT_WAIT_MS = 900L

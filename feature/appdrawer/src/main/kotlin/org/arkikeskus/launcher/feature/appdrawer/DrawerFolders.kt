@@ -30,19 +30,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.ui.component.AppIcon
 import org.arkikeskus.launcher.ui.component.aquamorphicTouch
+import org.arkikeskus.launcher.ui.component.folderSolidColor
 import org.arkikeskus.launcher.ui.component.LocalAppLabelLines
 import org.arkikeskus.launcher.ui.component.LocalTaskbarInset
 import org.arkikeskus.launcher.ui.component.NotificationBadge
@@ -127,7 +124,7 @@ internal fun DrawerFolderTile(
                     dragActive -> LocalAccent.current.copy(alpha = 0.35f)
                     else -> Color.Transparent
                 },
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(24.dp),
             )
             .semantics { contentDescription = description }
             .aquamorphicTouch()
@@ -146,12 +143,13 @@ internal fun DrawerFolderTile(
         // narrow screen), squeezing the 2×2 preview asymmetrically out of its card.
         val scale = tileSize / 56.dp
         val tileShape = RoundedCornerShape(tileSize * 0.28f)
+        val folderLook = LocalDrawerFolderLook.current
         Box(contentAlignment = Alignment.TopEnd) {
             Box(
                 modifier = Modifier
                     .size(tileSize)
                     .clip(tileShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
+                    .background(folderLook.let { (theme, icons) -> folderSolidColor(theme, icons) } ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f))
                     .border(0.5.dp, Color.White.copy(alpha = 0.12f), tileShape)
                     .padding(7.dp * scale),
                 contentAlignment = Alignment.Center,
@@ -200,7 +198,7 @@ internal fun DrawerTabRow(
     selected: Long?,
     onSelect: (Long?) -> Unit,
     drag: DrawerFolderDrag,
-    onRename: (Long, String) -> Unit,
+    onEdit: (Long) -> Unit,
     modifier: Modifier = Modifier,
     /** Moves a tab from one place to another (the stored folder order is the tab order). */
     onMove: (Int, Int) -> Unit = { _, _ -> },
@@ -208,9 +206,8 @@ internal fun DrawerTabRow(
     reorderable: Boolean = true,
     onNewFolder: (() -> Unit)? = null,
 ) {
-    var renameId by remember { mutableStateOf<Long?>(null) }
     // The chip held down after a long press: it follows the finger, and the tab moves on release.
-    // Released without a slide, the same long press renames it, which is where renaming was.
+    // Released without a slide, the same long press opens the tab's editor (name, apps, delete).
     var liftedId by remember { mutableStateOf<Long?>(null) }
     var liftOffset by remember { mutableStateOf(0f) }
     val haptics = LocalHapticFeedback.current
@@ -238,13 +235,27 @@ internal fun DrawerTabRow(
             }
             val fill by androidx.compose.animation.animateColorAsState(
                 targetValue = when {
-                    isSelected -> accent
-                    dropping   -> accent.copy(alpha = 0.22f)
-                    else       -> palette.btn
+                    isSelected -> accent.copy(alpha = 0.88f)
+                    dropping   -> accent.copy(alpha = 0.28f)
+                    else       -> palette.btn.copy(alpha = 0.65f)
                 },
                 animationSpec = androidx.compose.animation.core.tween(180),
                 label = "tabFill",
             )
+            val tabBorderBrush = when {
+                dropping -> Brush.verticalGradient(
+                    listOf(accent, accent.copy(alpha = 0.6f))
+                )
+                isSelected -> Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))
+                )
+                drag.dragged != null && id != null -> Brush.verticalGradient(
+                    listOf(accent.copy(alpha = 0.6f), accent.copy(alpha = 0.2f))
+                )
+                else -> Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f))
+                )
+            }
             Text(
                 text = name,
                 color = when {
@@ -277,12 +288,8 @@ internal fun DrawerTabRow(
                     }
                     .background(fill, RoundedCornerShape(50))
                     .border(
-                        width = when {
-                            dropping -> 2.dp
-                            drag.dragged != null && id != null -> 1.dp
-                            else -> 0.dp
-                        },
-                        color = if (dropping) accent else accent.copy(alpha = 0.35f),
+                        width = if (dropping) 2.dp else 1.dp,
+                        brush = tabBorderBrush,
                         shape = RoundedCornerShape(50),
                     )
                     .clickable { onSelect(id) }
@@ -307,7 +314,7 @@ internal fun DrawerTabRow(
                                 liftedId = null
                                 liftOffset = 0f
                                 when {
-                                    !moved -> renameId = id
+                                    !moved -> onEdit(id)
                                     from >= 0 && to != from -> onMove(from, to)
                                 }
                             },
@@ -323,7 +330,14 @@ internal fun DrawerTabRow(
         if (onNewFolder != null) {
             Box(
                 modifier = Modifier
-                    .background(palette.btn, RoundedCornerShape(50))
+                    .background(palette.btn.copy(alpha = 0.65f), RoundedCornerShape(50))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.04f))
+                        ),
+                        shape = RoundedCornerShape(50),
+                    )
                     .clickable(onClick = onNewFolder)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -336,18 +350,6 @@ internal fun DrawerTabRow(
                 )
             }
         }
-    }
-
-    val renaming = renameId
-    if (renaming != null) {
-        FolderNameDialog(
-            initial = tabs.firstOrNull { it.first == renaming }?.second.orEmpty(),
-            onConfirm = { newName ->
-                renameId = null
-                onRename(renaming, newName)
-            },
-            onDismiss = { renameId = null },
-        )
     }
 }
 
@@ -366,14 +368,13 @@ internal fun DrawerTabRail(
     selected: Long?,
     onSelect: (Long?) -> Unit,
     drag: DrawerFolderDrag,
-    onRename: (Long, String) -> Unit,
+    onEdit: (Long) -> Unit,
     onNewFolder: (() -> Unit)? = null,
     /** Moves a tab from one place to another (the stored folder order is the tab order). */
     onMove: (Int, Int) -> Unit = { _, _ -> },
     /** Settings ▸ App drawer ▸ Lock the tab order: a chip can no longer be picked up. */
     reorderable: Boolean = true,
 ) {
-    var renameId by remember { mutableStateOf<Long?>(null) }
     var liftedId by remember { mutableStateOf<Long?>(null) }
     var liftOffset by remember { mutableStateOf(0f) }
     val haptics = LocalHapticFeedback.current
@@ -470,7 +471,7 @@ internal fun DrawerTabRail(
                                 liftedId = null
                                 liftOffset = 0f
                                 when {
-                                    !moved -> renameId = id
+                                    !moved -> onEdit(id)
                                     from >= 0 && to != from -> onMove(from, to)
                                 }
                             },
@@ -509,17 +510,6 @@ internal fun DrawerTabRail(
             }
         }
 
-        val renaming = renameId
-        if (renaming != null) {
-            FolderNameDialog(
-                initial = tabs.firstOrNull { it.first == renaming }?.second.orEmpty(),
-                onConfirm = { newName ->
-                    renameId = null
-                    onRename(renaming, newName)
-                },
-                onDismiss = { renameId = null },
-            )
-        }
     }
 }
 
@@ -545,37 +535,6 @@ internal fun tabDropTarget(
         (if (horizontal) rect.center.x else rect.center.y) < axis
     }
     return landed.coerceIn(0, others.size)
-}
-
-/** Renames a tab/folder in place — the same affordance as tapping the title inside the card. */
-@Composable
-private fun FolderNameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                label = { Text(stringResource(R.string.folder_name_label)) },
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(text.trim()) },
-                enabled = text.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.folder_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.folder_cancel))
-            }
-        },
-    )
 }
 
 /**
@@ -663,58 +622,25 @@ internal fun AddToFolderDialog(
     )
 }
 
-/** Settings cog for a folder viewed as a tab: opens the folder editor, or deletes with confirm. */
+/**
+ * The open tab's options button (two-pane drawer): opens the tab editor, where its name, its apps
+ * and deleting it all live.
+ */
 @Composable
-internal fun TabFolderSettingsMenu(
-    folder: DrawerFolderUi,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    Box(modifier) {
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(
-                Icons.Rounded.Settings,
-                contentDescription = stringResource(R.string.folder_options),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.folder_editor_edit)) },
-                leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
-                onClick = { menuOpen = false; onEdit() },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.folder_delete), color = MaterialTheme.colorScheme.error) },
-                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                // Deleting a folder is not undoable, so it asks first (the card does the same).
-                onClick = { menuOpen = false; confirmDelete = true },
-            )
-        }
-    }
-
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.folder_delete)) },
-            text = { Text(stringResource(R.string.folder_delete_confirm, folder.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    onDelete()
-                }) {
-                    Text(stringResource(R.string.folder_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.folder_cancel))
-                }
-            },
+internal fun TabFolderSettingsMenu(onEdit: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onEdit, modifier = modifier) {
+        Icon(
+            Icons.Rounded.Settings,
+            contentDescription = stringResource(R.string.folder_options),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
+
+/**
+ * The folder colour setting and how app icons are themed, so drawer folder tiles match the ones on
+ * home (Liquid Glass keeps the drawer's own translucent tile).
+ */
+internal val LocalDrawerFolderLook = androidx.compose.runtime.compositionLocalOf<
+    Pair<org.arkikeskus.launcher.model.FolderTheme, org.arkikeskus.launcher.model.ThemedStyle?>,
+    > { org.arkikeskus.launcher.model.FolderTheme.GLASS to null }

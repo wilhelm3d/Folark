@@ -791,7 +791,7 @@ class SettingsRepositoryTest {
         assertThat(outer.drawer.glassEnabled).isTrue()
         assertThat(outer.home.swipeUpAction).isEqualTo(HomeGesture.SEARCH)
         assertThat(outer.fold.transitionStyle).isEqualTo(FoldTransition.CROSSFADE)
-        assertThat(outer.drawer.scrimOpacity).isEqualTo(0.5f)
+        assertThat(outer.drawer.scrimOpacity).isEqualTo(0.0f)
         assertThat(outer.home.columns).isEqualTo(4)
         assertThat(repo.dockFavorites(ScreenType.OUTER).first()).isEmpty()
         assertThat(repo.settings(ScreenType.INNER).first().home.columns).isEqualTo(7)

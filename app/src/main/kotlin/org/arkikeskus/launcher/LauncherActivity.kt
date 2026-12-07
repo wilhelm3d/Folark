@@ -32,7 +32,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.data.SettingsRepository
 import org.arkikeskus.launcher.data.di.ApplicationScope
@@ -121,15 +120,22 @@ class LauncherActivity : ComponentActivity() {
         // The lock screen's exit, reported by SystemUI (Vector module), and the switch for using it.
         lifecycleScope.launch { SystemUnlock.exits.collect { onSystemUnlock(it) } }
         lifecycleScope.launch {
-            settingsRepository.settings(org.arkikeskus.launcher.model.ScreenType.INNER)
-                .collect { unlockSync = it.motion.unlockSystemHook }
+            // One key, not the whole profile: this collector lives as long as the activity.
+            settingsRepository.unlockSystemHook.collect { unlockSync = it }
         }
         setContent {
             val foldState by foldStates.collectAsStateWithLifecycle()
             val screenType = foldState.screenType
-            // Each display reads its own profile; remembered so a recomposition doesn't resubscribe.
-            val settingsFlow = remember(screenType) { settingsRepository.settings(screenType) }
-            val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = LauncherSettings())
+            // Both profiles are collected for the whole activity. A fold switches between them in
+            // one frame, and the display being switched TO has to have its profile already: the
+            // transition effects used to read it with .first(), a store read inside the animation.
+            val outerSettingsFlow = remember { settingsRepository.settings(ScreenType.OUTER) }
+            val innerSettingsFlow = remember { settingsRepository.settings(ScreenType.INNER) }
+            val outerSettings by outerSettingsFlow.collectAsStateWithLifecycle(initialValue = LauncherSettings())
+            val innerSettings by innerSettingsFlow.collectAsStateWithLifecycle(initialValue = LauncherSettings())
+            val settings = if (screenType == ScreenType.INNER) innerSettings else outerSettings
+            fun settingsFor(type: ScreenType): LauncherSettings =
+                if (type == ScreenType.INNER) innerSettings else outerSettings
             // Folark's battery saver: on, off, or together with the system's own.
             val systemPowerSave = rememberSystemPowerSave()
             val batteryLow = rememberBatteryLow(LauncherSettings.BATTERY_SAVER_LOW_PERCENT)
@@ -156,8 +162,6 @@ class LauncherActivity : ComponentActivity() {
             // resumed: unfolding switches displays (home pauses on the way), and the effect has to
             // follow the hinge from the first degrees. Battery saver: the plain timed transition
             // plays instead and the sensor stays off.
-            val innerSettingsFlow = remember { settingsRepository.settings(ScreenType.INNER) }
-            val innerSettings by innerSettingsFlow.collectAsStateWithLifecycle(initialValue = LauncherSettings())
             val liveHinge = innerSettings.fold.transitionStyle == FoldTransition.LIVE_HINGE && hinge.available && !batterySaver
             LifecycleStartEffect(liveHinge) {
                 if (liveHinge) hinge.start()
@@ -174,9 +178,8 @@ class LauncherActivity : ComponentActivity() {
                 val previous = previousFoldState
                 previousFoldState = foldState
                 if (previous.screenType == foldState.screenType) return@LaunchedEffect
-                // Read the target display's profile straight from the store: the `settings` state
-                // above may still hold the profile of the display that was just left.
-                val target = settingsRepository.settings(foldState.screenType).first()
+                // The profile of the display just switched to (both are collected above).
+                val target = settingsFor(foldState.screenType)
                 if (foldState.screenType == ScreenType.INNER) {
                     when (target.fold.unfoldAction) {
                         FoldAction.SEARCH, FoldAction.DRAWER ->
@@ -204,7 +207,7 @@ class LauncherActivity : ComponentActivity() {
                 }
                 foldTransition.snapTo(0f)
                 // The display just switched to: its transition and how fast it plays.
-                val target = settingsRepository.settings(screenType).first()
+                val target = settings
                 val speed = target.fold.transitionSpeed
                 if (screenType == ScreenType.INNER && liveHinge) {
                     // Follows the hinge while it moves, never faster than the display's speed, then
@@ -234,7 +237,7 @@ class LauncherActivity : ComponentActivity() {
             val currentScreen by rememberUpdatedState(screenType)
             LaunchedEffect(Unit) {
                 unlockSignals.collect { signal ->
-                    val target = settingsRepository.settings(currentScreen).first()
+                    val target = settingsFor(currentScreen)
                     val style = target.fold.transitionStyle
                     // An unlock style of its own (Zoom, Bloom...) instead of the display's transition.
                     val ownStyle = target.motion.unlockStyle.takeIf { it != UnlockStyle.DISPLAY }
@@ -290,9 +293,10 @@ class LauncherActivity : ComponentActivity() {
                 boldText = settings.appearance.fontBold,
                 fontScale = settings.appearance.fontSizeScale,
             ) {
-                val iconEpochs by hiltViewModel<LauncherShellViewModel>().iconEpochs.collectAsStateWithLifecycle()
-                val customIcons by hiltViewModel<LauncherShellViewModel>().customIcons.collectAsStateWithLifecycle()
-                val iconShapes by hiltViewModel<LauncherShellViewModel>().iconShapes.collectAsStateWithLifecycle()
+                val shellViewModel = hiltViewModel<LauncherShellViewModel>()
+                val iconEpochs by shellViewModel.iconEpochs.collectAsStateWithLifecycle()
+                val customIcons by shellViewModel.customIcons.collectAsStateWithLifecycle()
+                val iconShapes by shellViewModel.iconShapes.collectAsStateWithLifecycle()
                 CompositionLocalProvider(
                     LocalAppWidgetHost provides appWidgetHost,
                     LocalWidgetConfigLauncher provides ::startWidgetConfig,

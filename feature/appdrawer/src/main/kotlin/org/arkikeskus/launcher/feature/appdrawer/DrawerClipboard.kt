@@ -144,11 +144,11 @@ private fun ClipCard(clip: ClipEntry, repository: ClipboardHistoryRepository) {
     }
     Surface(
         color = p.surfaceHi,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         shadowElevation = p.shadow,
         modifier = Modifier
             .width(CARD_WIDTH)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(
                 onClick = copy,
                 onLongClick = {
@@ -171,7 +171,7 @@ private fun ClipCard(clip: ClipEntry, repository: ClipboardHistoryRepository) {
             if (kind == ClipKind.IMAGE) {
                 val picture = rememberClipPicture(repository, clip)
                 Box(
-                    Modifier.fillMaxWidth().height(PREVIEW_HEIGHT).clip(RoundedCornerShape(10.dp)).background(p.faint.copy(alpha = 0.15f)),
+                    Modifier.fillMaxWidth().height(PREVIEW_HEIGHT).clip(RoundedCornerShape(12.dp)).background(p.faint.copy(alpha = 0.15f)),
                 ) {
                     picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(PREVIEW_HEIGHT)) }
                 }

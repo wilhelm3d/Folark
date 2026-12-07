@@ -67,7 +67,7 @@ internal fun LazyGridScope.privateSpaceCells(space: PrivateSpaceDrawer, colors: 
             contentAlignment = Alignment.TopCenter,
             modifier = Modifier
                 .padding(vertical = 6.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .clickable { space.onOpen(app) },
         ) {
             AppIcon(
@@ -91,7 +91,7 @@ internal fun LazyListScope.privateSpaceRows(space: PrivateSpaceDrawer, colors: D
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .clickable { space.onOpen(app) }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
@@ -140,7 +140,7 @@ private fun PrivateSpaceHeader(space: PrivateSpaceDrawer, colors: DrawerColors) 
                 Text(
                     stringResource(if (locked) R.string.drawer_private_space_locked else R.string.drawer_private_space_unlocked),
                     color = colors.contentDim,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                 )
             }
             Text(
@@ -165,14 +165,14 @@ private fun PrivateSpaceHeader(space: PrivateSpaceDrawer, colors: DrawerColors) 
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.drawer_private_space_install), color = colors.accent, fontSize = 13.5.sp)
+                Text(stringResource(R.string.drawer_private_space_install), color = colors.accent, fontSize = 13.sp)
             }
         }
         if (!locked && space.ui.apps.isEmpty()) {
             Text(
                 stringResource(R.string.drawer_private_space_empty),
                 color = colors.contentDim,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
         }

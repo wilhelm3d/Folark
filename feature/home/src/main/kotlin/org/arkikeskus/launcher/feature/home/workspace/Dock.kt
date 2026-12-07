@@ -102,7 +102,7 @@ fun Dock(
         preferredIconSize
     }
 
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(28.dp)
     // Live drop feedback: highlight when a home icon hovers the dock and there's room (Launcher3's
     // onDragEnter/acceptDrop). derivedStateOf so we recompose only when crossing in/out, not per frame.
     val highlighted by remember(dragController) {

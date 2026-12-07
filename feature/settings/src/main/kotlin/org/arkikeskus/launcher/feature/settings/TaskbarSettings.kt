@@ -577,7 +577,7 @@ internal fun TaskbarPreview(handleStyle: TaskbarHandleStyle, handles: TaskbarHan
             Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF11161B), Color(0xFF05080A)))),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -621,16 +621,16 @@ internal fun TaskbarPreview(handleStyle: TaskbarHandleStyle, handles: TaskbarHan
 private fun PreviewBar(accent: Color) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(Color(0xCC12171C))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(5) { i ->
             Box(
-                Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
+                Modifier.size(20.dp).clip(RoundedCornerShape(8.dp))
                     .background(if (i == 4) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.18f)),
             )
         }
@@ -650,9 +650,9 @@ private fun PreviewHandle(style: TaskbarHandleStyle, accent: Color) {
             stringResource(R.string.settings_taskbar_preview_apps),
             color = c,
             fontSize = 11.sp,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x9912171C)).padding(horizontal = 12.dp, vertical = 3.dp),
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0x9912171C)).padding(horizontal = 12.dp, vertical = 3.dp),
         )
-        else -> Box(Modifier.size(28.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(c))
+        else -> Box(Modifier.size(28.dp, 5.dp).clip(RoundedCornerShape(4.dp)).background(c))
     }
 }
 

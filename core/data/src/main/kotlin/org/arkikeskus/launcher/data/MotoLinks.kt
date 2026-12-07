@@ -25,6 +25,12 @@ object MotoLinks {
     const val GESTURES = "com.motorola.actions.ACTION_SETTINGS"
     /** Motorola's swipe-to-split gesture. */
     const val SWIPE_TO_SPLIT = "com.motorola.actions.swipe_to_split.SETTINGS"
+    /** Motorola Mode Chooser (Ready For / Desktop / TV / Game / Video chat mode picker). */
+    const val MODE_CHOOSER = "com.motorola.taskbar.action.MODE_CHOOSER"
+    /** Motorola Mobile Desktop / Ready For start action. */
+    const val MOBILE_DESKTOP = "com.motorola.mobiledesktop.action.START"
+    /** Motorola Family Space package name. */
+    const val FAMILY_SPACE_PACKAGE = "com.motorola.spaces"
 
     private val WALLPAPER_DIR = File("/product/wallpaper/image")
 
@@ -61,7 +67,11 @@ object MotoLinks {
             "com.motorola.stylus.OPEN",
         ).map(::intent)
         HomeGesture.MOTO_VAULT -> listOf(intent("com.motorola.securevault.LAUNCH_SECURE_VAULT"))
-        HomeGesture.MOTO_READY_FOR -> listOf(intent("com.motorola.readyfor.OPEN_READY_FOR"))
+        HomeGesture.MOTO_READY_FOR -> listOf(
+            intent("com.motorola.readyfor.OPEN_READY_FOR"),
+            intent(MOBILE_DESKTOP),
+            intent(MODE_CHOOSER),
+        )
         HomeGesture.MOTO_GAMES -> listOfNotNull(
             catching { context.packageManager.getLaunchIntentForPackage(GAME_MODE_PACKAGE) }.getOrNull()
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
