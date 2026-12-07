@@ -90,14 +90,12 @@ internal class RecentsTransition(
         val options = ActivityOptions.makeBasic()
         catching { ActivityOptions::class.java.getMethod("setTransientLaunch").invoke(options) }
             .onFailure { Log.w(TAG, "no transient launch", it) }
-        // API 34+ lets the creator choose how the launch it starts may bring an activity up;
-        // below it the option does not exist and the launch is as it was.
+        // The creator (Folark) lets the launch it starts bring an activity up. ALLOW_ALWAYS is what
+        // the creator-side ALLOWED meant; Android 16 deprecated ALLOWED for the visible-only sender rule.
         val creatorOptions = ActivityOptions.makeBasic()
-        if (android.os.Build.VERSION.SDK_INT >= 34) {
-            creatorOptions.setPendingIntentCreatorBackgroundActivityStartMode(
-                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
-            )
-        }
+        creatorOptions.setPendingIntentCreatorBackgroundActivityStartMode(
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS,
+        )
         val pending = PendingIntent.getActivity(
             context, 0, Intent().setPackage(context.packageName),
             PENDING_FLAGS,
@@ -336,15 +334,13 @@ internal class RecentsTransition(
                 matrix.postRotate(p.rotation)
                 matrix.postTranslate(cx, cy)
                 setMatrix(t, target.leash, matrix, matrixValues)
-            } else if (android.os.Build.VERSION.SDK_INT >= 33) {
+            } else {
                 // No turning without the matrix call; scale and move still follow.
                 t.setScale(target.leash, p.scaleX, p.scaleY)
                 t.setPosition(target.leash, cx - w * p.scaleX / 2f, cy - h * p.scaleY / 2f)
             }
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                crop.set(0, (p.cropTop * h).toInt(), w.toInt(), (h - p.cropBottom * h).toInt())
-                t.setCrop(target.leash, crop)
-            }
+            crop.set(0, (p.cropTop * h).toInt(), w.toInt(), (h - p.cropBottom * h).toInt())
+            t.setCrop(target.leash, crop)
             t.setAlpha(target.leash, p.alpha)
             val shrink = 1f - minOf(p.scaleX, p.scaleY)
             setCornerRadius?.invoke(t, target.leash, CORNER_RADIUS_DP * context.resources.displayMetrics.density * (shrink * 2f).coerceIn(0f, 1f))

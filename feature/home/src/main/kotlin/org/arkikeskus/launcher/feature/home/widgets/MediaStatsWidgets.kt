@@ -11,7 +11,6 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -382,8 +381,7 @@ internal fun DeviceStatsWidget(modifier: Modifier = Modifier, viewModel: FolarkW
             }
         }
     }
-    val needsBluetoothPermission = widgets.statsShowBluetooth && stats.bluetoothNeedsPermission &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val needsBluetoothPermission = widgets.statsShowBluetooth && stats.bluetoothNeedsPermission
     FolarkWidgetSurface(theme = widgets.statsTheme, modifier = modifier) { ink ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
             val slots = gauges.size + if (needsBluetoothPermission) 1 else 0

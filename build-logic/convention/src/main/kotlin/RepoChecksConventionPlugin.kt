@@ -1,3 +1,4 @@
+import checks.CheckSdkGatesTask
 import checks.CheckStringsTask
 import checks.GenerateSettingsIndexTask
 import checks.SettingsIndexGenerator
@@ -10,8 +11,9 @@ import java.io.File
  *  - `checkStrings`: string resources aapt2 would refuse (unescaped apostrophe, two non-positional
  *    "%", a bare "&") fail at once, all listed, before any module builds;
  *  - `generateSettingsIndex`: the search index of Settings is written from the settings screens
- *    before :feature:settings builds, so a new setting is always findable.
- * Both are plain Kotlin (no Python needed) and run before each module's `preBuild`.
+ *    before :feature:settings builds, so a new setting is always findable;
+ *  - `checkSdkGates` ("NoRawSdkCheck"): `Build.VERSION` is read only in `Platform` (:core:device).
+ * All are plain Kotlin (no Python needed) and run before each module's `preBuild`.
  */
 class RepoChecksConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
@@ -26,6 +28,16 @@ class RepoChecksConventionPlugin : Plugin<Project> {
             }
             rootPath.set(root.absolutePath)
             report.set(layout.buildDirectory.file("repo-checks/strings.txt"))
+        }
+
+        val checkSdkGates = tasks.register("checkSdkGates", CheckSdkGatesTask::class.java) {
+            group = "verification"
+            description = "Finds Build.VERSION reads outside Platform (:core:device)."
+            for (sub in subprojects) {
+                sources.from(fileTree(File(sub.projectDir, "src/main")) { include("**/*.kt") })
+            }
+            rootPath.set(root.absolutePath)
+            report.set(layout.buildDirectory.file("repo-checks/sdk-gates.txt"))
         }
 
         val settingsDir = File(root, "feature/settings/src/main/kotlin/org/arkikeskus/launcher/feature/settings")
@@ -43,6 +55,7 @@ class RepoChecksConventionPlugin : Plugin<Project> {
             val isSettings = path == ":feature:settings"
             tasks.matching { it.name == "preBuild" }.configureEach {
                 dependsOn(checkStrings)
+                dependsOn(checkSdkGates)
                 if (isSettings) dependsOn(settingsIndex)
             }
         }

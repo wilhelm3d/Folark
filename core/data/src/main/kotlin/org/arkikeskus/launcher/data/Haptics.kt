@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.data
 
 import org.arkikeskus.launcher.model.MotionSettings
 import android.content.Context
-import android.os.Build
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -83,12 +82,8 @@ object Haptics {
         }
         val effect = composition(vibrator, event, scale) ?: fallback(event)
         catching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // As touch feedback: the phone's own touch-feedback switch and strength apply.
-                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
-            } else {
-                vibrator.vibrate(effect)
-            }
+            // As touch feedback: the phone's own touch-feedback switch and strength apply.
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
         }
     }
 
@@ -154,10 +149,5 @@ object Haptics {
     private fun vibrator(context: Context): Vibrator? = cachedVibrator ?: lookUpVibrator(context.applicationContext ?: context).also { cachedVibrator = it }
 
     private fun lookUpVibrator(context: Context): Vibrator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Vibrator::class.java)
-        }
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
 }

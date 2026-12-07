@@ -20,7 +20,10 @@ val plainDebug = providers.gradleProperty("folark.plainDebug").isPresent
 
 android {
     namespace = "org.arkikeskus.launcher"
-    testOptions.unitTests.isIncludeAndroidResources = true
+    // Off: the app's test APK carries the real manifest (minSdk 37), which Robolectric 4.16 cannot
+    // load, and the app's Robolectric tests only use android.R. Turn it on again with a Robolectric
+    // that runs Android 17.
+    testOptions.unitTests.isIncludeAndroidResources = false
 
     defaultConfig {
         applicationId = "org.arkikeskus.launcher"
@@ -120,6 +123,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:ui"))
     implementation(project(":core:launcher"))
+    implementation(project(":core:device"))
     implementation(project(":feature:home"))
     implementation(project(":feature:taskbar"))
     implementation(project(":feature:appdrawer"))

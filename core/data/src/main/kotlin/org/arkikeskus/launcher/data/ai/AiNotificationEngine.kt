@@ -1,7 +1,6 @@
 package org.arkikeskus.launcher.data.ai
 
 import android.content.Context
-import android.os.Build
 import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.ConversationActions
 import android.view.textclassifier.TextClassifier
@@ -24,7 +23,6 @@ class AiNotificationEngine @Inject constructor(
      * for a given conversation. Completely offline and privacy-safe.
      */
     suspend fun generateSmartReplies(notification: StatusNotification): List<CharSequence> = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext emptyList()
         val text = notification.text ?: return@withContext emptyList()
 
         catching {

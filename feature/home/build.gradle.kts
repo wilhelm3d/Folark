@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:launcher"))
+    implementation(project(":core:device"))
     implementation(project(":feature:taskbar"))
     implementation(libs.androidx.window)
     implementation(libs.androidx.compose.material.icons.extended)

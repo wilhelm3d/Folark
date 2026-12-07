@@ -7,8 +7,6 @@ import android.graphics.Matrix
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -60,10 +58,8 @@ fun Modifier.liveHingeEffect(progress: () -> Float, style: LiveHingeStyle, blurD
             LiveHingeStyle.PAGES -> alpha = 0.35f + 0.65f * t
             else -> Unit
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            renderEffect = hingeRenderEffect(style, e, blurDp * density * e, size.width, size.height)
-                ?.asComposeRenderEffect()
-        }
+        renderEffect = hingeRenderEffect(style, e, blurDp * density * e, size.width, size.height)
+            ?.asComposeRenderEffect()
     }
     .drawWithCache {
         val camera = Camera()
@@ -128,11 +124,10 @@ private fun ContentDrawScope.page(camera: Camera, matrix: Matrix, hingeX: Float,
 }
 
 /** The style's own effect (water ripple, black-and-white to colour) chained with the blur. */
-@RequiresApi(Build.VERSION_CODES.S)
 private fun hingeRenderEffect(style: LiveHingeStyle, e: Float, blurPx: Float, width: Float, height: Float): RenderEffect? {
     val own: RenderEffect? = when (style) {
         LiveHingeStyle.WATER ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) water(e, width, height) else null
+            water(e, width, height)
         LiveHingeStyle.INK -> {
             // Starts black and white and dark, colour flows in as the phone opens.
             val m = inkMatrix.apply { setSaturation(1f - e) }
@@ -149,7 +144,6 @@ private fun hingeRenderEffect(style: LiveHingeStyle, e: Float, blurPx: Float, wi
     }
 }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun water(e: Float, width: Float, height: Float): RenderEffect {
     val shader = waterShader
     shader.setFloatUniform("size", width, height)
@@ -160,7 +154,6 @@ private fun water(e: Float, width: Float, height: Float): RenderEffect {
 }
 
 /** Rings spreading from the hinge, bending the picture like water; flat once [amp] is 0. */
-@delegate:RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private val waterShader: RuntimeShader by lazy(LazyThreadSafetyMode.NONE) {
     RuntimeShader(
         """

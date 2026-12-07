@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Build
 import android.os.Process
 import android.view.View
 import android.widget.FrameLayout
@@ -208,12 +207,12 @@ internal fun WidgetPreview(
     val preview by produceState(WidgetPreviewData(), provider) {
         if (provider == null) return@produceState
         value = withContext(Dispatchers.IO) {
-            val generated = if (Build.VERSION.SDK_INT >= 35) catching {
+            val generated = catching {
                 AppWidgetManager.getInstance(context).getWidgetPreview(
                     provider.provider, provider.profile, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
                 )
-            }.getOrNull() else null
-            val remote = generated ?: if (Build.VERSION.SDK_INT >= 31 && provider.previewLayout != 0 &&
+            }.getOrNull()
+            val remote = generated ?: if (provider.previewLayout != 0 &&
                 provider.profile == Process.myUserHandle()
             ) catching { RemoteViews(provider.provider.packageName, provider.previewLayout) }.getOrNull() else null
             val bitmap = catching {

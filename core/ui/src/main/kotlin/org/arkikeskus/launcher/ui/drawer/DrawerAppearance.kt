@@ -1,7 +1,6 @@
 package org.arkikeskus.launcher.ui.drawer
 
 import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -109,9 +108,7 @@ fun rememberDrawerColors(
     // Keyed on the configuration: a wallpaper change reaches the app as a configuration change.
     val configuration = LocalConfiguration.current
     val dynamic = remember(theme, dark, configuration) {
-        if (theme == DrawerTheme.MATERIAL_YOU &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        ) {
+        if (theme == DrawerTheme.MATERIAL_YOU) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
             null

@@ -464,7 +464,7 @@ class RecentsViewModel @Inject constructor(
                 }.getOrNull().orEmpty()
                 if (activities.any { it.flags and FLAG_SUPPORTS_PIP != 0 }) pip += p
                 val launch = pm.getLaunchIntentForPackage(p)?.component
-                if (launch != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                if (launch != null) {
                     val multi = catching { pm.getProperty(MULTI_INSTANCE_PROPERTY, launch).boolean }.getOrDefault(false) ||
                         catching { pm.getProperty(MULTI_INSTANCE_PROPERTY, p).boolean }.getOrDefault(false)
                     if (multi) twice += p

@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.telephony.CellInfo
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
@@ -66,7 +65,7 @@ class SignalMonitor @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val mobile: Flow<MobileStatus> = permissionEpoch.flatMapLatest {
-        if (telephonyManager == null || !hasTelephony() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (telephonyManager == null || !hasTelephony()) {
             flowOf(inactive)
         } else {
             callbackFlow {

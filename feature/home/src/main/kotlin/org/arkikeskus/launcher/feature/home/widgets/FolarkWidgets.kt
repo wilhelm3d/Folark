@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
@@ -197,11 +196,7 @@ class FolarkWidgetsViewModel @Inject constructor(
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
         }
         val registered = catching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                context.registerReceiver(receiver, filter)
-            }
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         }.isSuccess
         awaitClose { if (registered) catching { context.unregisterReceiver(receiver) } }
     }
@@ -246,7 +241,7 @@ class FolarkWidgetsViewModel @Inject constructor(
             context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
             if (info.totalMem <= 0L) 0f else 1f - info.availMem.toFloat() / info.totalMem
         }.getOrDefault(0f)
-        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        val needsPermission =
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         return DeviceStats(
             storageUsed = storage.coerceIn(0f, 1f),

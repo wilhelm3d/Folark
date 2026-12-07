@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.feature.settings
 
 import org.arkikeskus.launcher.ui.theme.LauncherFontFamily
 import android.graphics.BitmapFactory
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -307,7 +306,7 @@ internal fun PreviewFrame(height: Dp, modifier: Modifier = Modifier, content: @C
 @Composable
 internal fun BoxScope.Backdrop(path: String, blur: Float, dim: Float) {
     val picture = rememberBackdrop(path)
-    val blurModifier = if (blur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(blur.dp) else Modifier
+    val blurModifier = if (blur > 0.5f) Modifier.blur(blur.dp) else Modifier
     if (picture != null) {
         Image(
             bitmap = picture,

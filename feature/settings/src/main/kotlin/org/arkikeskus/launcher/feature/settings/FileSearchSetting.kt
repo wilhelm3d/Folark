@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import org.arkikeskus.launcher.model.catching
@@ -55,7 +54,7 @@ internal fun FileSearchRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit)
     )
     // Documents need more than the media permissions since Android 11: "All files access", granted
     // on Android's own page. Offered once file search is on; checked again on every return.
-    if (checked && granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    if (checked && granted) {
         ExpressiveRowDivider()
         ExpressiveSwitchRow(
             title = stringResource(R.string.settings_search_documents),
@@ -76,20 +75,16 @@ private fun openAllFilesAccess(context: Context) {
     if (!opened) catching { context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
 }
 
-/** "All files access" is on (always false before Android 11, where it does not exist). */
+/** "All files access" is on. */
 private fun hasAllFilesAccess(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
+    Environment.isExternalStorageManager()
 
 private fun filePermissions(): Array<String> =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(
-            Manifest.permission.READ_MEDIA_IMAGES,
-            Manifest.permission.READ_MEDIA_VIDEO,
-            Manifest.permission.READ_MEDIA_AUDIO,
-        )
-    } else {
-        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-    }
+    arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_AUDIO,
+    )
 
 private fun hasFileAccess(context: Context): Boolean =
     hasAllFilesAccess() || filePermissions().any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }

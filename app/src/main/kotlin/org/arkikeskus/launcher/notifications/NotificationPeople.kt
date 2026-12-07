@@ -4,7 +4,6 @@ import android.app.Notification
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
@@ -40,8 +39,8 @@ internal fun NotificationDotListenerService.personEntry(
     val ranked = ranking?.getRanking(sbn.key, tmp) == true
     // Ranking's conversation APIs are public from Android 12. Android 11 still uses the
     // MessagingStyle, category and title fallbacks below to identify people and batch messages.
-    val conversation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ranked && tmp.isConversation
-    val shortcutLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ranked) {
+    val conversation = ranked && tmp.isConversation
+    val shortcutLabel = if (ranked) {
         tmp.conversationShortcutInfo?.shortLabel?.toString()
     } else null
 

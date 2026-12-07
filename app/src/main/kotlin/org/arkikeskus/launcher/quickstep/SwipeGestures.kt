@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.quickstep
 
 import android.content.Context
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -169,14 +168,10 @@ internal class SwipeGestures(
     private fun allowed(): Boolean = isAllowed(systemUiState())
 
     private fun screenHeight(): Float = catching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val wm = context.getSystemService(WindowManager::class.java)
-            wm?.maximumWindowMetrics?.bounds?.height()?.toFloat()
-                ?: wm?.currentWindowMetrics?.bounds?.height()?.toFloat()
-                ?: defaultScreenHeight()
-        } else {
-            defaultScreenHeight()
-        }
+        val wm = context.getSystemService(WindowManager::class.java)
+        wm?.maximumWindowMetrics?.bounds?.height()?.toFloat()
+            ?: wm?.currentWindowMetrics?.bounds?.height()?.toFloat()
+            ?: defaultScreenHeight()
     }.getOrDefault(context.resources.displayMetrics.heightPixels.toFloat())
 
     @Suppress("DEPRECATION")

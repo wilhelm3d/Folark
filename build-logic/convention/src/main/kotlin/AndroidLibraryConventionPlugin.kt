@@ -11,11 +11,12 @@ import org.gradle.kotlin.dsl.configure
 class AndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.library")
+        letRobolectricLoadTestApk()
 
         extensions.configure<LibraryExtension> {
             compileSdk = 37
             defaultConfig {
-                minSdk = 30
+                minSdk = 37
             }
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_21

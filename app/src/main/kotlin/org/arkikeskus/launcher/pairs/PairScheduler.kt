@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -194,7 +193,7 @@ class PairScheduleReceiver : BroadcastReceiver() {
                 val pi = singleFireIntent(context, next.first)
                 // Exact when Android allows it (user grant on 12+); else a ±10 min window —
                 // the pair then arrives a little late rather than not at all.
-                if (Build.VERSION.SDK_INT >= 31 && !manager.canScheduleExactAlarms()) {
+                if (!manager.canScheduleExactAlarms()) {
                     manager.setWindow(AlarmManager.RTC_WAKEUP, next.second, 10 * 60_000L, pi)
                 } else {
                     manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.second, pi)

@@ -1,7 +1,6 @@
 package org.arkikeskus.launcher.notifications
 
 import android.app.Notification
-import android.os.Build
 import android.service.notification.StatusBarNotification
 import org.arkikeskus.launcher.model.LiveActivity
 import org.arkikeskus.launcher.model.catching
@@ -47,7 +46,7 @@ internal fun NotificationDotListenerService.liveEntry(sbn: StatusBarNotification
     if (sbn.packageName == packageName) return null
     if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return null
     val ongoing = (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
-    val promoted = Build.VERSION.SDK_INT >= 36 && (n.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
+    val promoted = (n.flags and Notification.FLAG_PROMOTED_ONGOING) != 0
     if (!ongoing && !promoted) return null
     val extras = n.extras
     if (extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) return null
@@ -57,7 +56,7 @@ internal fun NotificationDotListenerService.liveEntry(sbn: StatusBarNotification
     val category = n.category
     val live = promoted || chronometer || max > 0 || indeterminate || category in LIVE_CATEGORIES
     if (!live) return null
-    val critical = if (Build.VERSION.SDK_INT >= 36) catching { n.shortCriticalText }.getOrNull() else null
+    val critical = catching { n.shortCriticalText }.getOrNull()
     val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() }
         ?: appLabel(sbn.packageName)
     return LiveActivity(
