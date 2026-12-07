@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.data.Haptics
 import android.app.Activity
 import android.content.Context
@@ -226,12 +227,12 @@ internal fun runHomeGesture(
         HomeGesture.DRAWER -> onOpenDrawer()
         HomeGesture.SEARCH -> onOpenDrawer()
         HomeGesture.LOCK -> {
-            if (!LockAccessibilityService.lock()) {
+            if (!SystemBridge.lock()) {
                 message(R.string.double_tap_lock_needs_service)
             }
         }
         HomeGesture.RECENTS -> {
-            if (!recentsEnabled || !FolarkRecents.open(context)) LockAccessibilityService.openRecents()
+            if (!recentsEnabled || !FolarkRecents.open(context)) SystemBridge.openSystemRecents()
         }
         HomeGesture.NONE -> {}
         // Motorola gestures (MotoLinks): a note, Secure Vault, Ready For, Game Center, ...

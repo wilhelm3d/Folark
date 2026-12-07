@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +31,7 @@ internal fun SystemUpdatesRow() {
     var enabled by remember { mutableStateOf(SystemUpdates.enabled(context)) }
     var working by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        enabled = withContext(Dispatchers.IO) { SystemUpdates.allowed(context) }
+        enabled = withContext(Dispatchers.IO) { SystemBridge.systemUpdatesAllowed(context) }
     }
     ExpressiveSwitchRow(
         title = stringResource(R.string.settings_system_updates),
@@ -42,9 +44,9 @@ internal fun SystemUpdatesRow() {
             if (!working) {
                 working = true
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { SystemUpdates.setEnabled(context, want) }
+                    val ok = withContext(Dispatchers.IO) { SystemBridge.setSystemUpdates(context, want).ok }
                     // Show the real state afterwards: if root refused, it stays as it was.
-                    enabled = withContext(Dispatchers.IO) { SystemUpdates.allowed(context) }
+                    enabled = withContext(Dispatchers.IO) { SystemBridge.systemUpdatesAllowed(context) }
                     working = false
                     if (!ok) {
                         Toast.makeText(context, R.string.settings_system_updates_need_root, Toast.LENGTH_SHORT).show()

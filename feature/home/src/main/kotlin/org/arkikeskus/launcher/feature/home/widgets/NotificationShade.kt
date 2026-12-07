@@ -3,8 +3,7 @@ package org.arkikeskus.launcher.feature.home.widgets
 import org.arkikeskus.launcher.feature.home.R
 import android.annotation.SuppressLint
 import android.content.Context
-import org.arkikeskus.launcher.data.root.RootActions
-import org.arkikeskus.launcher.data.root.RootFeatures
+import org.arkikeskus.launcher.system.SystemBridge
 
 /**
  * Opens the system notification shade via the hidden StatusBarManager API. Requires the normal
@@ -13,11 +12,7 @@ import org.arkikeskus.launcher.data.root.RootFeatures
 internal object NotificationShade {
     /** Pulls the shade down, Android's way or with root (Settings ▸ Root). */
     fun expand(context: Context) {
-        RootActions.run(
-            RootFeatures.shadeMode,
-            android = { expandAndroid(context) },
-            rootCommand = RootActions.EXPAND_NOTIFICATIONS,
-        )
+        SystemBridge.expandNotifications { expandAndroid(context) }
     }
 
     @SuppressLint("WrongConstant")

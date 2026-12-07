@@ -3,116 +3,72 @@ package org.arkikeskus.launcher.feature.home.taskbar
 import org.arkikeskus.launcher.feature.taskbar.R
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
-import android.content.ComponentCallbacks
 import android.content.Context
-import android.content.res.Configuration
-import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.HandlerThread
 import android.os.PowerManager
-import android.provider.Settings
-import android.view.Display
-import android.view.WindowManager
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.OverlayClient
+import org.arkikeskus.launcher.system.OverlayHost
+import org.arkikeskus.launcher.system.OverlayWindows
 
 /**
- * Where Folark's taskbar ([AppTaskbar]) lives.
+ * Folark's taskbar ([AppTaskbar]) as a client of [OverlayWindows], which picks the host: Folark's own
+ * application overlay windows ("Display over other apps", preferred: no accessibility service and no
+ * foreground service needed) or, without that permission, the accessibility overlay windows of
+ * [LockAccessibilityService]. Only one bar exists at a time; the host hands it over.
  *
- * - **Overlay** (preferred): when the user allowed "Display over other apps", the bar runs in
- *   ordinary application overlay windows owned by Folark's own process. No accessibility service is
- *   needed for it, which is what app stores expect of a taskbar. While its windows show, Android
- *   keeps the process at "perceptible" priority, so no foreground service (and no notification) is
- *   needed either.
- * - **Accessibility** (fallback): without that permission, [LockAccessibilityService] hosts it in
- *   accessibility overlay windows, as before, if the user enabled the service.
+ * It also follows which app is in front for the per-app rules: the accessibility service hears it
+ * directly; in the overlay host, usage events are read (see [watchApps]).
  *
- * Only one host runs the bar at a time. [refresh] decides; it is called when Folark starts and each
- * time home comes back (the permission may have been given or taken in the meantime). Main thread.
- * Process-wide on purpose: it owns the bar's windows, which it hands to and takes back from the
- * accessibility service (created by Android, outside any object graph), and only one bar may exist.
+ * Main thread. Process-wide on purpose: only one bar may exist, and the accessibility service that
+ * may host it is created by Android outside any object graph.
  */
-object TaskbarHost {
+object TaskbarHost : OverlayClient {
 
     /** The bar that runs now, whichever host owns it; null when none runs. */
     @Volatile
     internal var current: AppTaskbar? = null
         private set
 
-    /** The overlay-hosted bar, with its window context and the callbacks registered on it. */
-    private var overlayBar: AppTaskbar? = null
-    private var overlayContext: Context? = null
-    private var overlayCallbacks: ComponentCallbacks? = null
-
     /** Whether the bar runs in Folark's own overlay windows right now. */
-    val overlayRunning: Boolean get() = overlayBar != null
+    private val overlayRunning: Boolean get() = current != null && OverlayWindows.host == OverlayHost.APP_OVERLAY
 
-    /** Whether Folark may display over other apps (the overlay host can run). */
-    fun canUseOverlay(context: Context): Boolean = catching { Settings.canDrawOverlays(context) }.getOrDefault(false)
-
-    /** Starts or stops the overlay host to match the permission; hands the bar over between hosts.
-     *  Main thread only — callers from other threads are forwarded (the window context creation and
-     *  the host hand-over must not interleave, or two overlay bars can come up at once). */
+    /**
+     * Registers the bar with [OverlayWindows] and lets it pick the host again (the permission may
+     * have been given or taken). Called when Folark starts and each time home comes back.
+     */
     fun refresh(context: Context) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            Handler(Looper.getMainLooper()).post { refresh(context) }
-            return
-        }
-        val app = context.applicationContext
-        if (canUseOverlay(app)) {
-            if (overlayBar == null) {
-                // The accessibility service gives its bar up first: two bars would double every window.
-                LockAccessibilityService.releaseTaskbar()
-                startOverlay(app)
-            }
-        } else if (overlayBar != null) {
-            stopOverlay()
-            LockAccessibilityService.hostTaskbarIfNeeded()
-        }
+        OverlayWindows.register(KEY, this)
+        OverlayWindows.refresh(context)
     }
 
-    private fun startOverlay(app: Context) {
-        val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        val windowContext = catching {
-            val display = app.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-                ?: return@catching null
-            app.createDisplayContext(display).createWindowContext(type, null)
-        }.getOrNull() ?: return
-        val bar = AppTaskbar(windowContext, type)
-        val callbacks = object : ComponentCallbacks {
-            // A fold or unfold: the bar only belongs on the large display.
-            override fun onConfigurationChanged(newConfig: Configuration) {
-                overlayBar?.onConfigurationChanged()
-                // Unfolded again: the app watch paused on the cover screen picks up at once.
-                checkNow()
-            }
-
-            @Deprecated("Required by ComponentCallbacks")
-            override fun onLowMemory() = Unit
-        }
-        catching { windowContext.registerComponentCallbacks(callbacks) }
-        overlayContext = windowContext
-        overlayCallbacks = callbacks
-        overlayBar = bar
+    /** [OverlayClient]: the host is ready; the bar starts in its windows. */
+    override fun attach(windowContext: Context, host: OverlayHost) {
+        if (current != null) return
+        val bar = AppTaskbar(windowContext, host.windowType)
         current = bar
         bar.start()
+        if (host == OverlayHost.APP_OVERLAY && wantWatch) startWatching(windowContext.applicationContext)
     }
 
-    private fun stopOverlay() {
-        val bar = overlayBar ?: return
+    /** [OverlayClient]: the host goes away or changes; the bar and its app watch stop. */
+    override fun detach() {
+        val bar = current ?: return
         stopWatching()
         bar.stop()
-        overlayCallbacks?.let { cb -> catching { overlayContext?.unregisterComponentCallbacks(cb) } }
-        overlayBar = null
-        overlayContext = null
-        overlayCallbacks = null
-        if (current === bar) current = null
+        current = null
     }
 
-    /** The accessibility service took the bar (no overlay permission) or gave it back. */
-    internal fun attachAccessibilityBar(bar: AppTaskbar?) {
-        if (overlayBar == null) current = bar
+    /** [OverlayClient]: fold, unfold or rotation; the bar only belongs on the large display. */
+    override fun onConfigurationChanged(host: OverlayHost) {
+        current?.onConfigurationChanged()
+        // Unfolded again: the app watch paused on the cover screen picks up at once.
+        if (host == OverlayHost.APP_OVERLAY) checkNow()
     }
+
+    private const val KEY = "taskbar"
 
     // ---------------------------------------------------------------- the app in front
 
@@ -133,7 +89,7 @@ object TaskbarHost {
             return
         }
         wantWatch = on
-        if (on && overlayBar != null) startWatching(context.applicationContext) else stopWatching()
+        if (on && overlayRunning) startWatching(context.applicationContext) else stopWatching()
     }
 
     /** The accessibility service saw [packageName] come to the front. */

@@ -23,6 +23,8 @@ ksp {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:root"))
+    // api: the split engine's types (TaskSnapshot, SplitThree's protocol) are part of what the data layer hands on.
+    api(project(":core:system"))
     // Hidden Android classes (TaskStackListener) at compile time only; the real ones are on the device.
     compileOnly(files("$rootDir/app/libs/hidden-api-stub.jar"))
     implementation(libs.androidx.core.ktx)

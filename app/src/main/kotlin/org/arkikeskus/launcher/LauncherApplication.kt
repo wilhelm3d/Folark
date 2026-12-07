@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.SystemBridge
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
@@ -90,7 +92,7 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
                 hookStateCache.update(s)
                 // The gesture animations, for the gesture thread (Folark as Android's Recents).
                 org.arkikeskus.launcher.quickstep.GestureLook.update(s)
-                RootGrants.restoreIfNeeded(this@LauncherApplication, appScope)
+                SystemBridge.restoreGrants(this@LauncherApplication, appScope)
             }
         }
         // The Vector module in the system launcher keeps Folark's answer for Replace Android's
@@ -133,7 +135,7 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
         appScope.launch {
             org.arkikeskus.launcher.data.SplitEvents.layouts.collect { (tasks, fractions) ->
                 val read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    org.arkikeskus.launcher.data.ShellSplit.recent(this@LauncherApplication)
+                    SystemBridge.recentTasks(this@LauncherApplication).value
                 }
                 val packages = tasks.map { id -> read?.tasks?.firstOrNull { it.id == id }?.packageName ?: return@collect }
                 org.arkikeskus.launcher.data.SplitSizes.remember(this@LauncherApplication, packages, fractions.toList())

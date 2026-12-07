@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.model.RootMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -34,20 +36,20 @@ internal fun RootSection(s: LauncherSettings, viewModel: SettingsViewModel) {
     var busy by remember { mutableStateOf(false) }
     // What is granted now: read on open, on return to the page, and after each grant.
     var refresh by remember { mutableIntStateOf(0) }
-    val granted = remember(refresh) { RootGrants.ALL.associateWith { RootGrants.granted(context, it) } }
+    val granted = remember(refresh) { RootGrants.ALL.associateWith { SystemBridge.granted(context, it) } }
     LifecycleResumeEffect(Unit) {
         refresh++
         onPauseOrDispose { }
     }
     LaunchedEffect(rootCheck, s.root.enabled) {
         if (!s.root.enabled) return@LaunchedEffect
-        root = withContext(Dispatchers.IO) { RootShell.available(recheck = rootCheck > 0) }
+        root = withContext(Dispatchers.IO) { SystemBridge.rootAvailable(recheck = rootCheck > 0) }
     }
     fun grant(vararg which: String) {
         if (busy) return
         busy = true
         scope.launch {
-            withContext(Dispatchers.IO) { which.forEach { RootGrants.grant(context, it) } }
+            withContext(Dispatchers.IO) { which.forEach { SystemBridge.grant(context, it) } }
             root = RootShell.lastKnown
             busy = false
             refresh++
@@ -125,7 +127,7 @@ internal fun RootSection(s: LauncherSettings, viewModel: SettingsViewModel) {
             description = stringResource(R.string.settings_root_default_home_desc),
             onClick = {
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { RootGrants.makeDefaultHome(context) }
+                    val ok = withContext(Dispatchers.IO) { SystemBridge.makeDefaultHome(context).ok }
                     android.widget.Toast.makeText(
                         context,
                         if (ok) R.string.settings_root_done else R.string.settings_root_failed,

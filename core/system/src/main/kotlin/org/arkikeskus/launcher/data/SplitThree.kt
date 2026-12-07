@@ -386,6 +386,7 @@ object SplitThree {
         val ok = withTimeoutOrNull(TIMEOUT_MS) { answer.await() }
         waiting.remove(request)
         snapRequests.remove(request)
+        if (ok == null) lastTimeoutAt = System.currentTimeMillis()
         // No answer at all: say so in the split check (line 9), not an old answer.
         if (ok == null && kinds.remove(request) != null) {
             catching {
@@ -399,6 +400,13 @@ object SplitThree {
         if (ok != true) values.remove(request)
         return ok == true
     }
+
+    /**
+     * When a request last went unanswered (System UI busy or gone), so [org.arkikeskus.launcher.system.SystemBridge]
+     * can tell a timeout from a "no" without every request returning three states.
+     */
+    @Volatile var lastTimeoutAt = 0L
+        private set
 
     /** UserHandle.PER_USER_RANGE: a uid's user is uid / 100000. */
     private const val PER_USER_RANGE = 100_000

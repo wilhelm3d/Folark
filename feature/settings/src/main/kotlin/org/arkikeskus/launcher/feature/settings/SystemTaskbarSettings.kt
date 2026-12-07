@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,7 +45,7 @@ internal fun SystemTaskbarRows(s: LauncherSettings, viewModel: SettingsViewModel
         onSelect = { mode ->
             viewModel.setSystemTaskbarMode(mode)
             scope.launch {
-                val done = withContext(Dispatchers.IO) { SystemTaskbar.apply(mode) }
+                val done = withContext(Dispatchers.IO) { SystemBridge.setSystemTaskbar(mode).ok }
                 if (done) {
                     Toast.makeText(context, R.string.settings_system_taskbar_applied, Toast.LENGTH_SHORT).show()
                 } else {

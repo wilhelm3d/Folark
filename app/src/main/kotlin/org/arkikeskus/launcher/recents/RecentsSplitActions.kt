@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.recents
 
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -156,14 +158,14 @@ internal class RecentsSplitActions(
         val index = if (settings.value.recents.attachedSide == RecentsAttachedSide.RIGHT) 1 else 0
         appScope.launch {
             openNow(card)
-            SplitThree.splitSelect(context, task, index)
+            SystemBridge.splitSelect(context, task, index).ok
         }
     }
 
     fun nativeThreeAppSelect(card: RecentsCard) {
         appScope.launch {
             openNow(card)
-            SplitThree.selectThird(context, 3)
+            SystemBridge.selectThird(context, 3).ok
         }
     }
 
@@ -188,7 +190,7 @@ internal class RecentsSplitActions(
             openNow(card)
             // A three-app split: Motorola's three-app peek (the middle app big, the others at the edges).
             if (card.tasks.size >= 3) {
-                if (SplitThree.ready(context) && SplitThree.snap(context, SplitThree.SNAP_THREE_PEEK)) return@launch
+                if (SplitThree.ready(context) && SystemBridge.snap(context, SplitThree.SNAP_THREE_PEEK).ok) return@launch
             }
             peekInto(left, screen, peekFraction)
         }

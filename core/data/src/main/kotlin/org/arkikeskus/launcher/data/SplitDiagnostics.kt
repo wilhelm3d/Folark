@@ -1,5 +1,8 @@
 package org.arkikeskus.launcher.data
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.rootIf
+import org.arkikeskus.launcher.system.SystemBridge
 import android.content.Context
 import org.arkikeskus.launcher.data.root.RootShell
 import org.arkikeskus.launcher.model.LauncherSettings
@@ -17,10 +20,10 @@ object SplitDiagnostics {
     fun report(context: Context, engine: Int): String = buildString {
         appendLine("Folark split screen check")
         appendLine("Engine: " + engineName(engine))
-        val dump = ShellSplit.hasDump(context)
+        val dump = SystemBridge.hasDump(context)
         appendLine("1. ADB grant (DUMP): " + if (dump) "yes" else "NO")
-        appendLine("2. Usage access: " + if (ShellSplit.hasUsageAccess(context)) "yes" else "no (only the taskbar's recent apps need it)")
-        val root = RootShell.available(recheck = true)
+        appendLine("2. Usage access: " + if (SystemBridge.hasUsageAccess(context)) "yes" else "no (only the taskbar's recent apps need it)")
+        val root = SystemBridge.rootAvailable(recheck = true)
         appendLine("3. Root: " + when {
             !RootShell.enabled -> "off (Settings ▸ Root)"
             root -> "yes"
@@ -44,12 +47,12 @@ object SplitDiagnostics {
             route.commands -> "the commands" + if (route.root) " (through root)" else ""
             else -> "NOTHING: give the ADB grant, or allow root"
         })
-        val read = if (dump || root) ShellSplit.snapshot(context, root = !dump) else null
+        val read = if (dump || root) SystemBridge.tasks(context, via = rootIf(!dump)).value else null
         if (read == null) {
             appendLine("8. Window list: can't be read")
         } else {
             appendLine("8. Window list: ${read.tasks.size} app tasks")
-            if (dump) OpenTasks.list(context)
+            if (dump) SystemBridge.openTasks(context).value
             OpenTasks.formatProblem?.let { appendLine("   RECENT TASKS NOT UNDERSTOOD: $it (this Android build prints them differently)") }
             read.frontApp()?.let { appendLine("   in front: ${it.packageName} #${it.id}") }
             val split = read.splitShowing.ifEmpty { read.splitStaged }
@@ -72,7 +75,7 @@ object SplitDiagnostics {
 
     /** The newest System UI crash in Android's crash log (logcat -b crash): its first lines. */
     private fun lastSystemUiCrash(): String? {
-        val log = RootShell.run("logcat -b crash -d -v time 2>/dev/null | tail -n 400", 4_000L) ?: return null
+        val log = SystemBridge.crashLog().value ?: return null
         val lines = log.lines()
         val start = lines.indexOfLast { it.contains("FATAL EXCEPTION") || it.contains("Process: com.android.systemui") }
             .let { at -> if (at < 0) return null else at }

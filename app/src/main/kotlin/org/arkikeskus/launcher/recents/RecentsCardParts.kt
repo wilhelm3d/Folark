@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.recents
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.data.LaunchOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.CornerRadius
@@ -83,7 +84,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.R
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.IconRequest
 import org.arkikeskus.launcher.model.LauncherSettings
@@ -549,7 +549,7 @@ internal fun CrossGlyph(color: Color) {
 @Composable
 internal fun NeedsGrant(accent: Color) {
     val context = LocalContext.current
-    val command = remember { ShellSplit.grantCommand(context.packageName) }
+    val command = remember { SystemBridge.grantCommand(context.packageName) }
     Column(
         Modifier.fillMaxWidth().padding(top = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),

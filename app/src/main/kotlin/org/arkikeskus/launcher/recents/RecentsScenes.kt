@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.recents
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.SystemBridge
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,7 +122,7 @@ internal class RecentsScenes(
         val (a, b) = apps.requireNoNulls()
         val c = apps.getOrNull(2)
         val firstTask = card.tasks.firstOrNull()?.taskId ?: -1
-        val layout = if (c == null) SplitThree.layoutForSnap(SplitThree.currentSnap(context, firstTask)) else AppPair.LAYOUT_EVEN
+        val layout = if (c == null) SplitThree.layoutForSnap(SystemBridge.currentSnap(context, firstTask).value) else AppPair.LAYOUT_EVEN
         return AppPair(
             id = java.util.UUID.randomUUID().toString(),
             name = apps.filterNotNull().joinToString(" + ") { it.label },

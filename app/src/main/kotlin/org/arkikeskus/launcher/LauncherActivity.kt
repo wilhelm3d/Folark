@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.ui.unlockReveal
 import org.arkikeskus.launcher.xposed.SystemUnlock
 import android.appwidget.AppWidgetHost
@@ -198,7 +199,7 @@ class LauncherActivity : ComponentActivity() {
                     when (target.fold.foldAction) {
                         // "Already on home" semantics: close the drawer and snap to the home page.
                         FoldAction.PAGE_0 -> homeSignals.tryEmit(true)
-                        FoldAction.LOCK -> catching { LockAccessibilityService.lock() }
+                        FoldAction.LOCK -> catching { SystemBridge.lock() }
                         else -> Unit
                     }
                 }
@@ -563,7 +564,7 @@ class LauncherActivity : ComponentActivity() {
             }
         }
         // Settings ▸ Root ▸ keep: give back a grant Android took away (cheap unless one is missing).
-        org.arkikeskus.launcher.data.root.RootGrants.restoreIfNeeded(this, appScope)
+        SystemBridge.restoreGrants(this, appScope)
         val cap = org.arkikeskus.launcher.data.SystemControls.peakRefreshRate(this)
             ?.takeIf { it > 0f && it.isFinite() } ?: Float.POSITIVE_INFINITY
         if (cap != peakRefreshCap) {

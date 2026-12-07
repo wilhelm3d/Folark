@@ -119,6 +119,7 @@ dependencies {
     compileOnly(files("libs/hidden-api-stub.jar"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:system"))
     implementation(project(":core:root"))
     implementation(project(":core:model"))
     implementation(project(":core:ui"))

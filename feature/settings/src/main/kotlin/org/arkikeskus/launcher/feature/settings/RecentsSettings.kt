@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.settings
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.data.SplitThree
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.data.ModulePrefs
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.data.root.RootShell
 import org.arkikeskus.launcher.model.LauncherSettings
 import org.arkikeskus.launcher.model.RecentsCardLayout
@@ -38,9 +38,9 @@ import kotlin.math.roundToInt
 @Composable
 internal fun RecentsSection(s: LauncherSettings, viewModel: SettingsViewModel) {
     val context = LocalContext.current
-    var canList by remember { mutableStateOf(ShellSplit.hasDump(context)) }
+    var canList by remember { mutableStateOf(SystemBridge.hasDump(context)) }
     LifecycleResumeEffect(Unit) {
-        canList = ShellSplit.hasDump(context)
+        canList = SystemBridge.hasDump(context)
         onPauseOrDispose { }
     }
     // Root: asked once when this page opens, and again on "Check again".
@@ -48,7 +48,7 @@ internal fun RecentsSection(s: LauncherSettings, viewModel: SettingsViewModel) {
     var root by remember { mutableStateOf(RootShell.lastKnown) }
     LaunchedEffect(rootCheck, s.recents.thumbnails, s.recents.rootClose) {
         if (rootCheck == 0 && !s.recents.thumbnails && !s.recents.rootClose) return@LaunchedEffect
-        root = withContext(Dispatchers.IO) { RootShell.available(recheck = rootCheck > 0) }
+        root = withContext(Dispatchers.IO) { SystemBridge.rootAvailable(recheck = rootCheck > 0) }
     }
 
     ExpressiveCategoryContainer(
@@ -94,8 +94,8 @@ internal fun RecentsSection(s: LauncherSettings, viewModel: SettingsViewModel) {
             ExpressiveRowDivider()
             ExpressiveActionItem(
                 title = stringResource(R.string.settings_recents_grant),
-                description = ShellSplit.grantCommand(context.packageName),
-                onClick = { copyToClipboard(context, ShellSplit.grantCommand(context.packageName)) },
+                description = SystemBridge.grantCommand(context.packageName),
+                onClick = { copyToClipboard(context, SystemBridge.grantCommand(context.packageName)) },
             )
         }
         ExpressiveRowDivider()

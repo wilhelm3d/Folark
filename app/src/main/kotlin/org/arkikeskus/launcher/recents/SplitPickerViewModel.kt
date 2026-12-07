@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.recents
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.SystemBridge
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
@@ -122,18 +124,18 @@ class SplitPickerViewModel @Inject constructor(
             val byPackage = appRepository.apps.first()
                 .filter { !it.isHidden && !it.privateProfile && !it.isArchived }
                 .groupBy { it.packageName }
-            val picked = OpenTasks.list(context).orEmpty()
+            val picked = SystemBridge.openTasks(context).value.orEmpty()
                 .asSequence()
                 .filter { it.packageName != firstPackage && !it.packageName.startsWith(context.packageName) }
                 .mapNotNull { task -> byPackage[task.packageName]?.firstOrNull()?.let { task to it } }
                 .distinctBy { (_, app) -> app.packageName }
                 .take(look.recentsCount)
                 .toList()
-            val withShots = look.recents == PickerRecents.PREVIEWS && RootShell.available()
+            val withShots = look.recents == PickerRecents.PREVIEWS && SystemBridge.rootAvailable()
             _recents.value = picked.map { (task, app) -> SplitRecentItem(task.taskId, app, task.inactiveMs) }
             if (withShots) {
                 _recents.value = picked.map { (task, app) ->
-                    SplitRecentItem(task.taskId, app, task.inactiveMs, RootTasks.snapshot(task.taskId, task.userId)?.let(::decodeSmall))
+                    SplitRecentItem(task.taskId, app, task.inactiveMs, SystemBridge.taskPicture(task.taskId, task.userId).value?.let(::decodeSmall))
                 }
             }
         }

@@ -1,5 +1,6 @@
 package org.arkikeskus.launcher.feature.home.taskbar
 
+import org.arkikeskus.launcher.system.SystemBridge
 import org.arkikeskus.launcher.model.safeScope
 import org.arkikeskus.launcher.feature.taskbar.R
 import org.arkikeskus.launcher.model.AppPair
@@ -51,7 +52,6 @@ import kotlinx.coroutines.withContext
 import org.arkikeskus.launcher.data.AppRepository
 import org.arkikeskus.launcher.data.FolarkRecents
 import org.arkikeskus.launcher.data.LauncherAppsSource
-import org.arkikeskus.launcher.data.ShellSplit
 import org.arkikeskus.launcher.data.SplitCoordinator
 import org.arkikeskus.launcher.model.AppItem
 import org.arkikeskus.launcher.model.LiveActivity
@@ -475,7 +475,7 @@ class AppTaskbar internal constructor(
             if (catching { context.startActivity(intent) }.isSuccess) return
             Toast.makeText(context, R.string.taskbar_desktop_recents_missing, Toast.LENGTH_SHORT).show()
         }
-        LockAccessibilityService.openRecents()
+        SystemBridge.openSystemRecents()
     }
 
     /** Whether an open split screen was seen when the bar last opened (only checked if a third app isn't wanted). */
@@ -484,9 +484,9 @@ class AppTaskbar internal constructor(
 
     internal fun checkSplitForThirdApp(s: TaskbarSetup) {
         splitOpen = false
-        if (s.threeApp || !s.systemDrag || homeVisible || !ShellSplit.available(context)) return
+        if (s.threeApp || !s.systemDrag || homeVisible || !SystemBridge.dumpReady(context)) return
         scope.launch {
-            splitOpen = withContext(Dispatchers.IO) { ShellSplit.splitTasks(context).size >= 2 }
+            splitOpen = withContext(Dispatchers.IO) { SystemBridge.splitTasks(context).size >= 2 }
         }
     }
 
@@ -619,6 +619,6 @@ class AppTaskbar internal constructor(
         var homeVisible: Boolean = false
 
         /** Whether the user allowed Folark to read the usage history (for the recent apps). */
-        fun hasUsageAccess(context: Context): Boolean = ShellSplit.hasUsageAccess(context)
+        fun hasUsageAccess(context: Context): Boolean = SystemBridge.hasUsageAccess(context)
     }
 }

@@ -16,6 +16,7 @@ android {
 
 dependencies {
     implementation(project(":core:data"))
+    implementation(project(":core:system"))
     implementation(project(":core:model"))
     implementation(project(":core:root"))
     implementation(project(":core:ui"))

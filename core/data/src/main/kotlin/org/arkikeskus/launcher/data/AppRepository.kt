@@ -1,5 +1,8 @@
 package org.arkikeskus.launcher.data
 
+import org.arkikeskus.launcher.system.value
+import org.arkikeskus.launcher.system.ok
+import org.arkikeskus.launcher.system.SystemBridge
 import android.os.UserHandle
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -214,10 +217,10 @@ class AppRepositoryImpl @Inject constructor(
                 // An earlier split still staged (hidden behind Home) would take the second app in:
                 // close it first. When the pair's first app was part of it (it just came back with
                 // that split), it stays in front.
-                if (ShellSplit.hasDump(context)) withContext(Dispatchers.IO) {
-                    val read = ShellSplit.snapshot(context)
+                if (SystemBridge.hasDump(context)) withContext(Dispatchers.IO) {
+                    val read = SystemBridge.tasks(context).value
                     val keep = read?.splitStaged?.firstOrNull { it.isApp(pair.app1ComponentName.packageName) }?.id ?: -1
-                    ShellSplit.exitSplit(context, keep, read = read)
+                    SystemBridge.exitSplit(context, keep, read = read).ok
                 }
                 // Every app that opened is counted, in one write at the end.
                 val launched = mutableListOf(pair.app1Key)
@@ -236,10 +239,10 @@ class AppRepositoryImpl @Inject constructor(
                     val twoSizes = pair.sizeList.takeIf { it.size == 1 }
                     if (twoSizes != null && !thirdInPane) {
                         // S11: the scene's own divider place (a free size, saved with it).
-                        SplitThree.snapFractions(context, twoSizes)
+                        SystemBridge.snapFractions(context, twoSizes).ok
                     } else if (layout != AppPair.LAYOUT_EVEN && !thirdInPane) {
-                        val first = if (ShellSplit.hasDump(context)) withContext(Dispatchers.IO) {
-                            ShellSplit.snapshot(context)?.taskOf(pair.app1ComponentName.packageName)?.id
+                        val first = if (SystemBridge.hasDump(context)) withContext(Dispatchers.IO) {
+                            SystemBridge.tasks(context).value?.taskOf(pair.app1ComponentName.packageName)?.id
                         } else null
                         source.snapSplit(SplitThree.snapForLayout(layout), forTask = first ?: -1)
                     }
@@ -251,7 +254,7 @@ class AppRepositoryImpl @Inject constructor(
                     val inSplit = thirdInPane && source.launchAppPairThirdInSplit(pair)
                     // S11: a three-app scene at its saved sizes (a third each, peek, or as it was).
                     val threeSizes = pair.sizeList.takeIf { it.size == 2 }
-                    if (inSplit && threeSizes != null) SplitThree.snapFractions(context, threeSizes)
+                    if (inSplit && threeSizes != null) SystemBridge.snapFractions(context, threeSizes).ok
                     if (inSplit || source.launchAppPairThird(pair, floatingWindowSize()).isSuccess) {
                         launched += pair.app3Key
                     }
@@ -283,7 +286,7 @@ class AppRepositoryImpl @Inject constructor(
      * After an app was opened over the one in front, puts the two in split screen with Android's
      * own split-screen command. The plain "open next to the current app" request is ignored on many
      * phones when it doesn't come from the app in front; the command works from anywhere once the
-     * one-time grant was given (see [ShellSplit]). Without it, nothing happens here.
+     * one-time grant was given (see [org.arkikeskus.launcher.system.SystemBridge]). Without it, nothing happens here.
      */
     private suspend fun settleIntoSplit(packageName: String) {
         if (!source.canSplitByCommand()) return

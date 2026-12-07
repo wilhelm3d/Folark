@@ -64,6 +64,8 @@ internal fun SupportPage(s: LauncherSettings, viewModel: SettingsViewModel) {
         subtitle = stringResource(R.string.settings_support_desc),
         sharedByBothDisplays = true,
     ) {
+        SystemAccessRow()
+        ExpressiveRowDivider()
         ModuleStatusRow()
         ExpressiveRowDivider()
         CameraHoleRow()
