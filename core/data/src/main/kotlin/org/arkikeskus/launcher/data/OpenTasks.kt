@@ -56,7 +56,7 @@ object OpenTasks {
                 trySend(Unit)
             }
         }
-        awaitClose { InProcessTasks.listen(listener!!, register = false) }
+        awaitClose { InProcessTasks.listen(listener, register = false) }
     }.conflate()
 
     private const val FALLBACK_POLL_MS = 4_000L

@@ -11,11 +11,12 @@ import org.gradle.kotlin.dsl.configure
 class AndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.application")
+        letRobolectricLoadTestApk()
 
         extensions.configure<ApplicationExtension> {
             compileSdk = 37
             defaultConfig {
-                minSdk = 30
+                minSdk = 37
                 targetSdk = 37
             }
             compileOptions {

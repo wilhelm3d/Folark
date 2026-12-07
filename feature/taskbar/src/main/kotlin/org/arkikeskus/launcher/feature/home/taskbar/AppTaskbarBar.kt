@@ -19,7 +19,6 @@ import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -353,7 +352,7 @@ internal fun AppTaskbar.showBar(s: TaskbarSetup, fixed: Boolean, animateIn: Bool
     // bar opened for a moment, or over home, keeps the glass.
     val blurWorthIt = (homeVisible || !fixed) &&
         context.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true
-    if (blurWorthIt && s.theme == TaskbarTheme.GLASS && s.glassBlur > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (blurWorthIt && s.theme == TaskbarTheme.GLASS && s.glassBlur > 0) {
         barLayout.blurBehindRadius = dp(s.glassBlur)
         barLayout.flags = barLayout.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
     }

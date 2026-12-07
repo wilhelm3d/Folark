@@ -73,13 +73,7 @@ internal fun pushWidgetSize(view: android.appwidget.AppWidgetHostView, wDp: Int,
     sentWidgetSizes[view] = packed
     val opts = widgetSizeOptions(wDp, hDp)
     catching {
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            view.updateAppWidgetSize(opts, listOf(android.util.SizeF(wDp.toFloat(), hDp.toFloat())))
-        } else {
-            @Suppress("DEPRECATION")
-            view.updateAppWidgetSize(opts, wDp, hDp, wDp, hDp)
-        }
-        view.updateAppWidgetOptions(opts)
+        view.updateAppWidgetSize(opts, listOf(android.util.SizeF(wDp.toFloat(), hDp.toFloat())))
     }
 }
 
@@ -96,12 +90,10 @@ internal fun widgetSizeOptions(wDp: Int, hDp: Int): android.os.Bundle =
             AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
             android.appwidget.AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
         )
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            putParcelableArrayList(
-                AppWidgetManager.OPTION_APPWIDGET_SIZES,
-                arrayListOf(android.util.SizeF(wDp.toFloat(), hDp.toFloat())),
-            )
-        }
+        putParcelableArrayList(
+            AppWidgetManager.OPTION_APPWIDGET_SIZES,
+            arrayListOf(android.util.SizeF(wDp.toFloat(), hDp.toFloat())),
+        )
     }
 
 /**

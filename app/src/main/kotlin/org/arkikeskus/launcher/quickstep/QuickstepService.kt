@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Region
 import android.os.Build
+import org.arkikeskus.launcher.device.Platform
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -40,7 +41,7 @@ class QuickstepService : Service(), LauncherProxyBinder.Listener, SwipeGestures.
         binder = LauncherProxyBinder(this)
         // The transaction numbers in RecentsTransition were read from this phone's launcher. A Play
         // system update can change them, so a broken gesture is identifiable from a bug report.
-        Log.i(TAG, "recents on ${Build.FINGERPRINT} (${Build.VERSION.INCREMENTAL})")
+        Log.i(TAG, "recents on ${Build.FINGERPRINT} (${Platform.buildIncremental})")
     }
 
     override fun onBind(intent: Intent?): IBinder {

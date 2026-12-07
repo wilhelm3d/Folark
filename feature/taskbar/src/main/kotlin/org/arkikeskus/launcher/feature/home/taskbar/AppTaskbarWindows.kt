@@ -3,8 +3,6 @@ package org.arkikeskus.launcher.feature.home.taskbar
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -55,56 +53,19 @@ internal fun AppTaskbar.add(view: View, params: WindowManager.LayoutParams) {
     if (catching { windowManager.addView(view, params) }.isSuccess) shown += view
 }
 
-internal fun AppTaskbar.ensureProbe(wanted: Boolean) {
-    if (!wanted) {
-        probe?.let { catching { windowManager.removeView(it) } }
-        probe = null
-        fullScreen = false
-        keyboardUp = false
-        return
-    }
-    if (probe != null) return
-    val view = View(context)
-    view.setOnApplyWindowInsetsListener { v, insets ->
-        val barsShown = insets.isVisible(WindowInsets.Type.statusBars()) ||
-            insets.isVisible(WindowInsets.Type.navigationBars())
-        val ime = insets.isVisible(WindowInsets.Type.ime())
-        if (fullScreen == barsShown || keyboardUp != ime) {
-            fullScreen = !barsShown
-            keyboardUp = ime
-            handler.post { refresh() }
-        }
-        v.onApplyWindowInsets(insets)
-    }
-    val params = WindowManager.LayoutParams(
-        1,
-        1,
-        windowType,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        // Nothing to see in it, and as an application overlay it must not block touches below.
-        if (passThroughAlpha != null) alpha = 0f
-    }
-    if (catching { windowManager.addView(view, params) }.isSuccess) probe = view
-}
-
 /**
  * The system's accent colour (Material You) in one of three shades, the same everywhere on the
  * bar: [ACCENT_LIGHT] for highlights and chips, [ACCENT_MID] for rims, [ACCENT_DEEP] for fills.
  * Before Android 12 (no system palette) a fixed blue of the same lightness.
  */
 internal fun AppTaskbar.accent(shade: Int): Int {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        return context.getColor(
-            when (shade) {
-                ACCENT_DEEP -> android.R.color.system_accent1_800
-                ACCENT_MID -> android.R.color.system_accent1_300
-                else -> android.R.color.system_accent1_200
-            },
-        )
-    }
+    return context.getColor(
+        when (shade) {
+            ACCENT_DEEP -> android.R.color.system_accent1_800
+            ACCENT_MID -> android.R.color.system_accent1_300
+            else -> android.R.color.system_accent1_200
+        },
+    )
     return when (shade) {
         ACCENT_DEEP -> Color.rgb(30, 50, 90)
         ACCENT_MID -> Color.rgb(90, 160, 255)
@@ -124,10 +85,3 @@ internal fun AppTaskbar.systemBottomInset(): Int = catching {
         insets.getInsets(WindowInsets.Type.systemGestures()).bottom,
     )
 }.getOrDefault(0)
-
-/** Keeps Android's back gesture from taking swipes that start on [view] at a side edge. */
-internal fun AppTaskbar.excludeFromSystemGestures(view: View) {
-    view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-        v.systemGestureExclusionRects = listOf(Rect(0, 0, v.width, v.height))
-    }
-}

@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.content.Intent
-import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import kotlinx.coroutines.CompletableDeferred
@@ -168,7 +167,7 @@ object SplitThree {
     }
 
     /** The module is running in System UI (it said so since System UI last started, give or take). */
-    fun running(context: Context): Boolean = Build.VERSION.SDK_INT >= 34 && catching {
+    fun running(context: Context): Boolean = catching {
         val at = prefs(context).getLong(READY_AT, 0L)
         at > 0L && System.currentTimeMillis() - at < READY_FOR_MS
     }.getOrDefault(false)
@@ -231,7 +230,6 @@ object SplitThree {
         component: ComponentName? = null,
         user: UserHandle? = null,
     ): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return false
         if (taskId == null && component == null) return false
         if (taskId == null && user != null && user != Process.myUserHandle()) return false
         return send(context, "addThird") { request ->
@@ -257,7 +255,6 @@ object SplitThree {
      * module isn't running in SystemUI or the phone has no such layout.
      */
     suspend fun snap(context: Context, snap: Int, forTask: Int = -1): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return false
         return send(context, "snap") { request ->
             // Not half and half: its answer tells whether sizes hold here.
             if (snap != SNAP_EVEN && snap != SNAP_THREE_EVEN && snap != SNAP_THREE_PEEK) snapRequests[request] = true
@@ -272,7 +269,7 @@ object SplitThree {
      * showing has a different number of apps.
      */
     suspend fun snapFractions(context: Context, fractions: List<Int>): Boolean {
-        if (Build.VERSION.SDK_INT < 34 || fractions.size !in 1..2) return false
+        if (fractions.size !in 1..2) return false
         return send(context, "sizes") { putExtra(EXTRA_SNAP_FRACTIONS, fractions.toIntArray()) }
     }
 
@@ -281,7 +278,7 @@ object SplitThree {
      * top), or null when the module can't tell (no split, [forTask] not in it, no module).
      */
     suspend fun currentSnap(context: Context, forTask: Int): Int? {
-        if (Build.VERSION.SDK_INT < 34 || forTask <= 0 || !ready(context)) return null
+        if (forTask <= 0 || !ready(context)) return null
         var asked: String? = null
         val ok = send(context, kind = null) { request ->
             asked = request
@@ -298,7 +295,7 @@ object SplitThree {
      * and half. [userId] is the profile the intent belongs to.
      */
     suspend fun startIntentAndTask(context: Context, intent: PendingIntent, userId: Int, taskId: Int, intentOnRight: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < 34 || taskId <= 0) return false
+        if (taskId <= 0) return false
         return send(context, "startIntentAndTask") {
             putExtra(EXTRA_INTENT_AND_TASK, true)
             putExtra(EXTRA_INTENT, intent)
@@ -331,7 +328,6 @@ object SplitThree {
      * module or the method isn't there.
      */
     suspend fun splitSelect(context: Context, taskId: Int, index: Int): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return false
         return send(context, "splitSelect") { putExtra(EXTRA_SELECT, 1); putExtra(EXTRA_TASK, taskId); putExtra(EXTRA_POS, index) }
     }
 
@@ -342,7 +338,7 @@ object SplitThree {
      * Android would just open the other full screen, so this refuses instead.
      */
     suspend fun startSplitTasks(context: Context, taskId1: Int, taskId2: Int, splitPosition: Int, snapPosition: Int = SNAP_EVEN): Boolean {
-        if (Build.VERSION.SDK_INT < 34 || taskId1 <= 0 || taskId2 <= 0 || taskId1 == taskId2) return false
+        if (taskId1 <= 0 || taskId2 <= 0 || taskId1 == taskId2) return false
         return send(context, "startTasks") {
             putExtra(EXTRA_SPLIT_TASKS, true)
             putExtra(EXTRA_TASK_1, taskId1)
@@ -357,7 +353,6 @@ object SplitThree {
      * its picker for the third app. [position] is the place hint (as Moto's gesture manager passes).
      */
     suspend fun selectThird(context: Context, position: Int): Boolean {
-        if (Build.VERSION.SDK_INT < 34) return false
         return send(context, "selectThird") { putExtra(EXTRA_SELECT, 2); putExtra(EXTRA_POS, position) }
     }
 

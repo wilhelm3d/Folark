@@ -21,6 +21,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import org.arkikeskus.launcher.device.CutoutGeometry
+import org.arkikeskus.launcher.device.HoleCheck
+import org.arkikeskus.launcher.device.RazrFoldProfile
+import org.arkikeskus.launcher.device.rememberCameraHole
+import org.arkikeskus.launcher.model.ScreenType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -59,6 +65,8 @@ internal fun SupportPage(s: LauncherSettings, viewModel: SettingsViewModel) {
         sharedByBothDisplays = true,
     ) {
         ModuleStatusRow()
+        ExpressiveRowDivider()
+        CameraHoleRow()
         ExpressiveRowDivider()
         CrashLogRow()
         ExpressiveRowDivider()
@@ -129,6 +137,58 @@ private fun ModuleStatusRow() {
 
 /** One read of the module's status prefs. */
 private data class Status(val seenAt: Long, val unlockSeenAt: Long, val compat: Int, val splitLive: Boolean)
+
+// ---------------------------------------------------------------------- camera hole
+
+/**
+ * Where Folark measured the camera hole on the screen this page is on, and whether that agrees with
+ * the razr fold's profile (cover: centred at the top; inner: top-right). A mismatch after an
+ * Android update is the first thing to look at when the status bar or the live pill sit wrong.
+ */
+@Composable
+private fun CameraHoleRow() {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val hole = rememberCameraHole()
+    val screen = RazrFoldProfile.screenOf(context)
+    val rotation = catching { view.display?.rotation }.getOrNull() ?: 0
+    val check = CutoutGeometry.check(hole, screen, view.rootView.width, view.rootView.height, rotation)
+    ExpressiveActionItem(
+        title = stringResource(R.string.settings_support_hole),
+        description = stringResource(R.string.settings_support_hole_desc),
+        onClick = {},
+    )
+    val screenName = stringResource(
+        if (screen == ScreenType.INNER) R.string.settings_support_hole_inner else R.string.settings_support_hole_cover,
+    )
+    Text(
+        text = buildString {
+            appendLine(
+                if (hole == null) {
+                    stringResource(R.string.settings_support_hole_none, screenName)
+                } else {
+                    stringResource(
+                        R.string.settings_support_hole_at,
+                        screenName,
+                        hole.centerX.toInt(),
+                        hole.centerY.toInt(),
+                        hole.radius.toInt(),
+                        hole.edge.name.lowercase(),
+                    )
+                },
+            )
+            append(
+                when (check) {
+                    is HoleCheck.Mismatch -> stringResource(R.string.settings_support_hole_mismatch, check.reason)
+                    else -> stringResource(R.string.settings_support_hole_matches)
+                },
+            )
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
 
 // ---------------------------------------------------------------------- crash log
 

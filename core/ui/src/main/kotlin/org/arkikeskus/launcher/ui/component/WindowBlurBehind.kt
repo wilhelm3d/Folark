@@ -3,7 +3,6 @@ package org.arkikeskus.launcher.ui.component
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,7 +18,6 @@ import org.arkikeskus.launcher.model.catching
 /** Whether this device can blur what is behind a window (Android 12+ with blur enabled by the
  *  system — battery saver and some vendor builds switch it off). */
 fun supportsWindowBlur(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
     return catching {
         context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
     }.getOrDefault(false)
@@ -40,7 +38,6 @@ fun WindowBlurBehind(maxRadiusDp: Float, fraction: () -> Float) {
     val maxRadiusPx = with(LocalDensity.current) { maxRadiusDp.coerceAtLeast(0f) * density }
     val currentFraction = rememberUpdatedState(fraction)
     val window = context.findActivity()?.window ?: return
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
 
     LaunchedEffect(window, maxRadiusPx) {
         if (maxRadiusPx <= 0f) {
@@ -66,7 +63,6 @@ private const val BLUR_STEP_PX = 4
  * clears both when it closes can't leave the drawer's blur switched off afterwards.
  */
 private fun android.view.Window.setBlurBehind(radiusPx: Int) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     catching {
         val params = attributes
         val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND

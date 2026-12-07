@@ -22,7 +22,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -30,7 +29,6 @@ import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import android.view.Display
-import androidx.annotation.RequiresApi
 import coil3.ImageLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -150,12 +148,11 @@ class LauncherAppsSource @Inject constructor(
     /** Opens the app store inside Private Space, to install apps there (Android 15+). */
     fun privateSpaceInstallSender(): IntentSender? {
         val space = _privateSpace.value ?: return null
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return null
         return catching { launcherApps.getAppMarketActivityIntent(null, space.user) }.getOrNull()
     }
 
     private fun isPrivateProfile(user: UserHandle): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && catching {
+        catching {
             launcherApps.getLauncherUserInfo(user)?.userType == UserManager.USER_TYPE_PROFILE_PRIVATE
         }.getOrDefault(false)
 
@@ -237,11 +234,7 @@ class LauncherAppsSource @Inject constructor(
         }
         val profileFilter = IntentFilter().apply { PROFILE_ACTIONS.forEach { addAction(it) } }
         val profileRegistered = catching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(profileReceiver, profileFilter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.registerReceiver(profileReceiver, profileFilter)
-            }
+            context.registerReceiver(profileReceiver, profileFilter, Context.RECEIVER_NOT_EXPORTED)
         }.isSuccess
 
         launcherApps.registerCallback(callback, handler)
@@ -282,7 +275,7 @@ class LauncherAppsSource @Inject constructor(
                     userSerial = serial,
                     label = info.label?.toString().orEmpty(),
                     privateProfile = isPrivate,
-                    isArchived = if (Build.VERSION.SDK_INT >= 35) info.applicationInfo.isArchived else false,
+                    isArchived = info.applicationInfo.isArchived,
                 )
             }.toMutableList()
             if (!isPrivate && user == Process.myUserHandle() && smartModeAvailable()) {
@@ -464,7 +457,7 @@ class LauncherAppsSource @Inject constructor(
         // otherwise fall through to the normal icon below.
         if (iconPack.isNotBlank()) {
             iconPacks.get(iconPack)?.getIcon(appItem.componentName)?.let { return@catching it }
-        } else if (themed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        } else if (themed) {
             themedIcon(info, dark, glyph)?.let { return@catching it }
             // Settings ▸ Theme all icons: an app without a themed icon gets one made from its own.
             if (forceThemedIcons) forcedThemedIcon(info, dark, glyph)?.let { return@catching it }
@@ -536,12 +529,10 @@ class LauncherAppsSource @Inject constructor(
      * over the style's background as a fresh AdaptiveIconDrawable, so the platform applies the icon
      * mask and foreground scaling for us.
      */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun themedIcon(info: LauncherActivityInfo, dark: Boolean, glyph: Int? = null): Drawable? =
         info.getIcon(0)?.let { themedIcon(it, dark, colorKey(info), glyph) }
 
     /** [icon]'s monochrome layer as a themed icon (colours read under [key]), or null without one. */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun themedIcon(icon: Drawable, dark: Boolean, key: String, glyph: Int? = null): Drawable? {
         val adaptive = icon as? AdaptiveIconDrawable ?: return null
         val mono = (adaptive.monochrome ?: return null).mutate()
@@ -556,7 +547,6 @@ class LauncherAppsSource @Inject constructor(
      * it is. [key] names the shortcut, for the Own and Soft styles' colour.
      */
     fun themedShortcutIcon(icon: Drawable, dark: Boolean, key: String): Drawable? = catching {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@catching null
         themedIcon(icon, dark, key) ?: if (forceThemedIcons) forcedThemedIcon(icon, dark, key) else null
     }.getOrNull()
 
@@ -565,7 +555,6 @@ class LauncherAppsSource @Inject constructor(
         if (glyph == null) colors else colors.first to (glyph or (0xFF shl 24))
 
     /** The glyph colour of the chosen themed style, from its (plate, glyph) [colors]. */
-    @RequiresApi(Build.VERSION_CODES.S)
     private fun styleForeground(colors: Pair<Int, Int>, glyph: Int? = null): Int {
         val (bg, fg) = colors
         return when (themedIconStyle) {
@@ -576,7 +565,6 @@ class LauncherAppsSource @Inject constructor(
     }
 
     /** The plate behind the glyph: solid for most styles, a frosted see-through gradient for Glass. */
-    @RequiresApi(Build.VERSION_CODES.S)
     private fun styleBackground(colors: Pair<Int, Int>): Drawable {
         val (bg, fg) = colors
         return when (themedIconStyle) {
@@ -606,12 +594,10 @@ class LauncherAppsSource @Inject constructor(
      * unrecognisable (almost empty, or almost entirely filled) this gives up and returns null, and
      * the app keeps its normal icon.
      */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun forcedThemedIcon(info: LauncherActivityInfo, dark: Boolean, glyph: Int? = null): Drawable? =
         info.getIcon(0)?.let { forcedThemedIcon(it, dark, colorKey(info), glyph) }
 
     /** [icon] made into a themed icon from its own artwork (colours read under [key]); see above. */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun forcedThemedIcon(icon: Drawable, dark: Boolean, key: String, glyph: Int? = null): Drawable? {
         val adaptive = icon as? AdaptiveIconDrawable
         val edge = FORCED_ICON_EDGE
@@ -713,7 +699,6 @@ class LauncherAppsSource @Inject constructor(
      * Plate and glyph colours for a themed [icon]: in the app's own colour for the Own colour and
      * Soft colour styles (a grey app gets greys), else from the system dynamic (Monet) palette.
      */
-    @RequiresApi(Build.VERSION_CODES.S)
     private fun themedColors(dark: Boolean, icon: Drawable, key: String): Pair<Int, Int> {
         val own = themedIconStyle == ThemedStyle.OWN || themedIconStyle == ThemedStyle.SOFT
         val appColor = if (own) appColor(key, icon) else null
@@ -764,7 +749,6 @@ class LauncherAppsSource @Inject constructor(
     }
 
     /** Background/foreground colours for themed icons, from the system dynamic (Monet) palette. */
-    @RequiresApi(Build.VERSION_CODES.S)
     private fun themedColors(dark: Boolean): Pair<Int, Int> = if (dark) {
         context.getColor(android.R.color.system_neutral1_800) to
             context.getColor(android.R.color.system_accent1_100)

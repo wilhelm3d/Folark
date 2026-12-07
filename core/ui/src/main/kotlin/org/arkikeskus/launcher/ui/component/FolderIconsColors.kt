@@ -1,6 +1,5 @@
 package org.arkikeskus.launcher.ui.component
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -19,7 +18,7 @@ import org.arkikeskus.launcher.model.ThemedStyle
  */
 @Composable
 fun folderIconsColors(style: ThemedStyle?): Pair<Color, Color>? {
-    if (style == null || style == ThemedStyle.GLASS || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    if (style == null || style == ThemedStyle.GLASS) return null
     val dark = isSystemInDarkTheme()
     val plate = colorResource(if (dark) android.R.color.system_neutral1_800 else android.R.color.system_accent1_100)
     val glyph = colorResource(if (dark) android.R.color.system_accent1_100 else android.R.color.system_neutral2_700)

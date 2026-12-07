@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.feature.home
 
+import org.arkikeskus.launcher.device.CutoutEdge
+import org.arkikeskus.launcher.device.rememberCameraHole
 import org.arkikeskus.launcher.feature.home.widgets.rememberNotificationIcon
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -164,42 +164,13 @@ fun StatusBar(
     val view = LocalView.current
     val density = LocalDensity.current
 
-    // The top punch-hole rect (px): left/right let the row flow around it; the vertical centre lets the
-    // glyphs sit level with the camera. Null when there is no cutout.
-    var cutout by remember { mutableStateOf<android.graphics.Rect?>(null) }
-    // Re-read when the cutout insets change: a foldable's fold/unfold swaps displays WITHOUT
-    // recreating the activity (configChanges), so a once-per-view read went stale and the glyphs
-    // could sit under the other display's camera. Reading the reactive Compose insets here makes
-    // recomposition re-key the effect whenever the cutout actually moves.
-    val cutoutInsets = WindowInsets.displayCutout
-    val cutoutKey = with(density) {
-        cutoutInsets.getTop(this) +
-            cutoutInsets.getLeft(this, androidx.compose.ui.unit.LayoutDirection.Ltr) +
-            cutoutInsets.getRight(this, androidx.compose.ui.unit.LayoutDirection.Ltr)
-    }
-    LaunchedEffect(view, cutoutKey) {
-        val dc = view.rootWindowInsets?.displayCutout
-        val top = dc?.boundingRectTop?.takeIf { it.width() > 0 }
-        // boundingRectTop can be looser than the visible camera (its centre then sits off the hole), so
-        // refine to the tight cutout PATH bounds when they fall inside the top band — that gives the real
-        // punch-hole centre on any device. API 31+; falls back to the rect otherwise.
-        val pathRect = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            dc?.cutoutPath?.let { p ->
-                val rf = android.graphics.RectF()
-                p.computeBounds(rf, true)
-                if (rf.width() > 0f && rf.height() > 0f) {
-                    android.graphics.Rect(rf.left.toInt(), rf.top.toInt(), rf.right.toInt(), rf.bottom.toInt())
-                } else {
-                    null
-                }
-            }
-        } else {
-            null
-        }
-        cutout = when {
-            pathRect != null && top != null && pathRect.centerY() in top.top..top.bottom -> pathRect
-            else -> top
-        }
+    // The camera hole in the top edge (window px): left/right let the row flow around it; the vertical
+    // centre lets the glyphs sit level with the camera. Null when there is none (also in landscape,
+    // where the hole sits on a side edge, away from the bar). CutoutGeometry picks the tight path
+    // bounds over Android's looser band and re-reads on fold/unfold.
+    val hole = rememberCameraHole()?.takeIf { it.edge == CutoutEdge.TOP }
+    val cutout = remember(hole) {
+        hole?.rect?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
     }
     // The bar's own top in window space, so cutout alignment is exact regardless of where the bar is
     // placed (the cutout rect is in window coordinates too).

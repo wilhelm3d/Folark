@@ -112,6 +112,14 @@
     <string name="settings_support_status_unlock_gone">System UI module: not seen yet</string>
     <string name="settings_support_status_split_live">Native split: live</string>
     <string name="settings_support_status_split_off">Native split: not running (paused or the module is absent)</string>
+    <string name="settings_support_hole">Camera hole</string>
+    <string name="settings_support_hole_desc">Where Folark finds the camera on this screen; the status bar flows around it and the live pill starts below it</string>
+    <string name="settings_support_hole_cover">Cover screen</string>
+    <string name="settings_support_hole_inner">Inner screen</string>
+    <string name="settings_support_hole_at">%1$s: centre %2$d, %3$d px, radius %4$d px, on the %5$s edge</string>
+    <string name="settings_support_hole_none">%1$s: no camera hole reported</string>
+    <string name="settings_support_hole_matches">Matches the razr fold profile</string>
+    <string name="settings_support_hole_mismatch">Does not match the razr fold profile: %1$s</string>
     <string name="settings_crash_log">Crash log</string>
     <string name="settings_crash_log_desc">The last crashes Folark caught, on this phone only. Copy them for a bug report, or clear the log</string>
     <string name="settings_crash_log_empty">No crashes recorded — all good.</string>

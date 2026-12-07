@@ -27,7 +27,10 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import org.arkikeskus.launcher.device.RazrFoldProfile
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.runtime.rememberUpdatedState
@@ -119,6 +122,11 @@ class LauncherActivity : ComponentActivity() {
         registerLockReceiver()
         // The lock screen's exit, reported by SystemUI (Vector module), and the switch for using it.
         lifecycleScope.launch { SystemUnlock.exits.collect { onSystemUnlock(it) } }
+        // The screen and its camera hole, re-read on every fold, unfold and rotation while home is
+        // visible; RazrFoldProfile logs a hole that disagrees with the razr fold's profile.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { RazrFoldProfile.watch(this@LauncherActivity).collect {} }
+        }
         lifecycleScope.launch {
             // One key, not the whole profile: this collector lives as long as the activity.
             settingsRepository.unlockSystemHook.collect { unlockSync = it }
@@ -436,7 +444,6 @@ class LauncherActivity : ComponentActivity() {
      * API 36). Looked up by name so the build doesn't depend on the exact SDK stub.
      */
     private fun hasAdaptiveRefreshRate(): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 36) return false
         val d = display ?: return false
         return catching { d.javaClass.getMethod("hasArrSupport").invoke(d) as? Boolean }.getOrNull() == true
     }

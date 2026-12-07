@@ -462,6 +462,7 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(R.string.settings_scope_both, 0, SettingsCategory.ROOT),
     SettingsSearchEntry(R.string.settings_support, R.string.settings_support_desc, SettingsCategory.SUPPORT),
     SettingsSearchEntry(R.string.settings_support_status, R.string.settings_support_status_desc, SettingsCategory.SUPPORT),
+    SettingsSearchEntry(R.string.settings_support_hole, R.string.settings_support_hole_desc, SettingsCategory.SUPPORT),
     SettingsSearchEntry(R.string.settings_crash_log, R.string.settings_crash_log_desc, SettingsCategory.SUPPORT),
     SettingsSearchEntry(R.string.settings_recents_check_copy, 0, SettingsCategory.SUPPORT),
     SettingsSearchEntry(R.string.settings_taskbar_done, 0, SettingsCategory.SUPPORT),

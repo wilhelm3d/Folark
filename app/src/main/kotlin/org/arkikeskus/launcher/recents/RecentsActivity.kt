@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.recents
 
 import android.graphics.Color
 import android.os.Bundle
-import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -77,7 +76,7 @@ class RecentsActivity : ComponentActivity() {
             // Liquid Glass: Android blurs whatever is behind Recents (home, or the app).
             val blurPx = if (settings.recents.glass) (settings.recents.glassBlur * resources.displayMetrics.density).toInt() else 0
             LaunchedEffect(blurPx) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) catching { window.setBackgroundBlurRadius(blurPx) }
+                catching { window.setBackgroundBlurRadius(blurPx) }
             }
             LauncherTheme(
                 darkTheme = true,
@@ -201,11 +200,6 @@ class RecentsActivity : ComponentActivity() {
 
     private fun leave() {
         finish()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, android.R.anim.fade_out)
-        } else {
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, android.R.anim.fade_out)
-        }
+        overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, android.R.anim.fade_out)
     }
 }

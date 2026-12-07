@@ -1,6 +1,5 @@
 package org.arkikeskus.launcher.feature.settings
 
-import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Palette
@@ -146,37 +145,35 @@ internal fun IconsCard(
         title = stringResource(R.string.settings_heading_icons),
         icon = Icons.Rounded.Apps,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ExpressiveSwitchRow(
-                title = stringResource(R.string.settings_themed_icons),
-                checked = s.icons.useThemedIcons,
-                onCheckedChange = { viewModel.setUseThemedIcons(it, screenType) },
+        ExpressiveSwitchRow(
+            title = stringResource(R.string.settings_themed_icons),
+            checked = s.icons.useThemedIcons,
+            onCheckedChange = { viewModel.setUseThemedIcons(it, screenType) },
+        )
+        ExpressiveRowDivider()
+        if (s.icons.useThemedIcons) {
+            ExpressiveSegmentedControl(
+                title = stringResource(R.string.settings_themed_style),
+                options = listOf(
+                    ThemedStyle.CLASSIC to stringResource(R.string.settings_themed_style_classic),
+                    ThemedStyle.INVERTED to stringResource(R.string.settings_themed_style_inverted),
+                    ThemedStyle.GLASS to stringResource(R.string.settings_themed_style_glass),
+                    ThemedStyle.DUOTONE to stringResource(R.string.settings_themed_style_duotone),
+                    ThemedStyle.OWN to stringResource(R.string.settings_themed_style_own),
+                    ThemedStyle.SOFT to stringResource(R.string.settings_themed_style_soft),
+                ),
+                selected = s.icons.themedIconStyle,
+                onSelect = viewModel::setThemedIconStyle,
             )
             ExpressiveRowDivider()
-            if (s.icons.useThemedIcons) {
-                ExpressiveSegmentedControl(
-                    title = stringResource(R.string.settings_themed_style),
-                    options = listOf(
-                        ThemedStyle.CLASSIC to stringResource(R.string.settings_themed_style_classic),
-                        ThemedStyle.INVERTED to stringResource(R.string.settings_themed_style_inverted),
-                        ThemedStyle.GLASS to stringResource(R.string.settings_themed_style_glass),
-                        ThemedStyle.DUOTONE to stringResource(R.string.settings_themed_style_duotone),
-                        ThemedStyle.OWN to stringResource(R.string.settings_themed_style_own),
-                        ThemedStyle.SOFT to stringResource(R.string.settings_themed_style_soft),
-                    ),
-                    selected = s.icons.themedIconStyle,
-                    onSelect = viewModel::setThemedIconStyle,
-                )
-                ExpressiveRowDivider()
-                ExpressiveSwitchRow(
-                    title = stringResource(R.string.settings_force_themed_icons),
-                    subtitle = stringResource(R.string.settings_force_themed_icons_desc),
-                    checked = s.icons.forceThemedIcons,
-                    onCheckedChange = viewModel::setForceThemedIcons,
-                    shared = true,
-                )
-                ExpressiveRowDivider()
-            }
+            ExpressiveSwitchRow(
+                title = stringResource(R.string.settings_force_themed_icons),
+                subtitle = stringResource(R.string.settings_force_themed_icons_desc),
+                checked = s.icons.forceThemedIcons,
+                onCheckedChange = viewModel::setForceThemedIcons,
+                shared = true,
+            )
+            ExpressiveRowDivider()
         }
 
         val iconPackName = iconPacks.firstOrNull { it.packageName == s.icons.iconPack }?.label

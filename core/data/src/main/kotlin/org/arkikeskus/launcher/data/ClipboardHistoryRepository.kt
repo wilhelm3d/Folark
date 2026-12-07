@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -141,7 +140,7 @@ class ClipboardHistoryRepository @Inject constructor(
         val cm = clipboard ?: return
         catching {
             val description = cm.primaryClipDescription ?: return
-            val stamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) description.timestamp else 0L
+            val stamp = description.timestamp
             if (stamp != 0L && stamp == lastSeen) return
             lastSeen = stamp
             if (isSensitive(description)) return
@@ -168,9 +167,7 @@ class ClipboardHistoryRepository @Inject constructor(
                 ClipData.newPlainText(CLIP_LABEL, entry.text)
             }
             cm.setPrimaryClip(clip)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                lastSeen = cm.primaryClipDescription?.timestamp ?: lastSeen
-            }
+            lastSeen = cm.primaryClipDescription?.timestamp ?: lastSeen
         }
         if (entry.image != null) addImage(entry.image) else add(entry.text)
     }
@@ -224,8 +221,7 @@ class ClipboardHistoryRepository @Inject constructor(
     }
 
     private fun isSensitive(description: ClipDescription): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+                    description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
 
     private fun add(text: String) {
         val kept = text.take(MAX_CHARS)

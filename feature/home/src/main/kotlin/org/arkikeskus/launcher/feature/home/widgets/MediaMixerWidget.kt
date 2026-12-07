@@ -209,11 +209,7 @@ internal fun MediaMixerWidget(modifier: Modifier = Modifier, viewModel: FolarkWi
             }
         }
         catching {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, IntentFilter(VOLUME_CHANGED), Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.registerReceiver(receiver, IntentFilter(VOLUME_CHANGED))
-            }
+            context.registerReceiver(receiver, IntentFilter(VOLUME_CHANGED), Context.RECEIVER_NOT_EXPORTED)
         }
         onDispose { catching { context.unregisterReceiver(receiver) } }
     }

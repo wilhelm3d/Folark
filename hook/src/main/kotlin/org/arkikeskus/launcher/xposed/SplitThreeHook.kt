@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -288,11 +287,11 @@ internal object SplitThreeHook {
 
     private fun BroadcastReceiver.handle(context: Context, intent: Intent) {
         val request = intent.getStringExtra(SplitThree.EXTRA_REQUEST) ?: return
-        val sender = if (Build.VERSION.SDK_INT >= 34) sentFromPackage else null
+        val sender = sentFromPackage
         log("split hook: request ${intent.extras?.keySet()?.filter { it != SplitThree.EXTRA_REQUEST }?.sorted()} from $sender")
         // Only Folark may ask (Android itself vouches for the sender since Android 14). The answer
         // goes to Folark's own provider only, so saying why is safe and shows in its split check.
-        if (Build.VERSION.SDK_INT < 34 || sender != FOLARK) {
+        if (sender != FOLARK) {
             log("split hook: refused request from $sender")
             return reply(context, request, false, detail = "refused: System UI can't tell the sender (it says $sender)")
         }

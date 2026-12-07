@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetProviderInfo
 import android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE
 import android.content.Context
-import android.os.Build
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.arkikeskus.launcher.data.HomeLayoutRepository
@@ -41,8 +40,8 @@ internal fun defaultWidgetSpans(
     provider: AppWidgetProviderInfo, context: Context, cellWidthDp: Float, cellHeightDp: Float,
 ): Pair<Int, Int> {
     val density = context.resources.displayMetrics.density
-    val hintX = if (Build.VERSION.SDK_INT >= 31) provider.targetCellWidth else 0
-    val hintY = if (Build.VERSION.SDK_INT >= 31) provider.targetCellHeight else 0
+    val hintX = provider.targetCellWidth
+    val hintY = provider.targetCellHeight
     val sx = maxOf(hintX, minimumWidgetCells(provider.minWidth / density, cellWidthDp))
     val sy = maxOf(hintY, minimumWidgetCells(provider.minHeight / density, cellHeightDp))
     return sx to sy
@@ -68,8 +67,8 @@ internal fun widgetResizeRange(
     val density = context.resources.displayMetrics.density
     val minX = 1
     val minY = 1
-    val maxX = maximumWidgetCells(if (Build.VERSION.SDK_INT >= 31) info.maxResizeWidth / density else 0f, cellWidthDp, gridColumns)
-    val maxY = maximumWidgetCells(if (Build.VERSION.SDK_INT >= 31) info.maxResizeHeight / density else 0f, cellHeightDp, rows)
+    val maxX = maximumWidgetCells(info.maxResizeWidth / density, cellWidthDp, gridColumns)
+    val maxY = maximumWidgetCells(info.maxResizeHeight / density, cellHeightDp, rows)
     val horizontal = (info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0) || info.resizeMode == 0
     val vertical = (info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0) || info.resizeMode == 0
     return WidgetResizeRange(

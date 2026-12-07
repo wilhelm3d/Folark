@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 3.0 rebuild, WP1: device profile and camera holes (7 December)
+- Folark now needs Android 17 (minSdk 37). Every Android version check below that was removed; the few that may matter for Android 18 go through `Platform` in the new `:core:device` module, and the build fails (`checkSdkGates`, with file and line) when code anywhere else reads `Build.VERSION`.
+- New `:core:device`: the razr fold profile (cover or inner screen, size, rotation) and the camera hole, measured from the display cutout's path on every fold, unfold and rotation, never hard-coded. The status bar and the launcher's top clearance use it; a hole that is not where the cover (centred at the top) or the inner screen (top right) has it is logged.
+- Settings ▸ Support: "Camera hole" shows what Folark measured on this screen (centre, radius, edge) and whether it matches.
+- Four compiler warnings fixed (a needless `!!`, two extension functions shadowed by members, two deprecated background-start modes).
+- Unit tests: Robolectric 4.16 cannot run Android 17 yet, so only the unit-test manifest is lowered (to API 21) so every Robolectric SDK can load it, and the app module's tests run without its resources (they only use android.R); the app keeps minSdk 37.
+
 ### Split screen and Recents ideas (25 November)
 - Share sheet: "Open beside" opens what is shared in the app you pick, in split screen beside the app it came from (Settings ▸ Split screen ▸ Share beside; the most picked apps come first).
 - Recents card menu: Picture-in-picture (apps that support it), "<App> as a window" for each pane of a split, and "Second window beside" for apps that allow several windows.

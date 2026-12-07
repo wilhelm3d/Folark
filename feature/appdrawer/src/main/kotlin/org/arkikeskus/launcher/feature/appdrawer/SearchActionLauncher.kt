@@ -7,7 +7,6 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
-import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
@@ -245,11 +244,7 @@ private fun setBrightness(context: Context, state: String): Boolean {
 
 /** Android's own quick-settings panel for a radio, falling back to its settings page. */
 private fun openPanel(context: Context, panel: String, fallback: String): Boolean {
-    val shown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        catching { context.startActivity(Intent(panel).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    } else {
-        false
-    }
+    val shown = catching { context.startActivity(Intent(panel).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     return shown || openSettings(context, fallback)
 }
 

@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.ui
 
 import android.graphics.RenderEffect
 import android.graphics.Shader
-import android.os.Build
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -49,7 +48,7 @@ fun Modifier.unlockReveal(style: UnlockStyle, progress: () -> Float): Modifier =
                 scaleX = k; scaleY = k
                 alpha = fade
                 val blur = (1f - t) * 28f * density
-                if (Build.VERSION.SDK_INT >= 31 && blur > 0.5f) {
+                if (blur > 0.5f) {
                     renderEffect = RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP).asComposeRenderEffect()
                 }
             }

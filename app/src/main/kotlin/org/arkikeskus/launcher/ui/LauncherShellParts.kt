@@ -1,5 +1,7 @@
 package org.arkikeskus.launcher.ui
 
+import org.arkikeskus.launcher.device.CutoutEdge
+import org.arkikeskus.launcher.device.rememberCameraHole
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -407,17 +409,12 @@ internal fun DraggedIconLayer(dragController: HomeDragController, shellOrigin: (
 @Composable
 private fun rememberCameraClearance(): Dp {
     val density = LocalDensity.current
-    val view = LocalView.current
-    val config = LocalConfiguration.current
-    // Both read in composition, so a screen switch or the status bar coming and going updates it.
+    // All read in composition, so a screen switch or the status bar coming and going updates it.
     val barTop = WindowInsets.statusBars.getTop(density)
     val cutoutTop = WindowInsets.displayCutout.getTop(density)
-    val holeBottom = remember(cutoutTop, barTop, config.screenWidthDp, config.screenHeightDp, config.orientation) {
-        // The camera hole itself (Android's safe inset can be a little shorter than the hole).
-        val rects = catching { view.rootWindowInsets?.displayCutout?.boundingRects }.getOrNull().orEmpty()
-        val limit = view.rootView.height.takeIf { it > 0 }?.div(4) ?: Int.MAX_VALUE
-        rects.filter { it.top < limit && it.bottom < limit }.maxOfOrNull { it.bottom } ?: 0
-    }
+    // The camera hole itself, when it is in the top edge (Android's safe inset can be a little
+    // shorter than the hole); CutoutGeometry re-reads it on fold and unfold.
+    val holeBottom = rememberCameraHole()?.takeIf { it.edge == CutoutEdge.TOP }?.rect?.bottom?.toInt() ?: 0
     return with(density) { maxOf(barTop, cutoutTop, holeBottom).toDp() }
 }
 

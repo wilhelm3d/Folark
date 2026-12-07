@@ -189,16 +189,14 @@ internal fun DrawerExtrasRows(s: LauncherSettings, viewModel: SettingsViewModel,
     }
 
     // Private Space exists from Android 15 on.
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-        ExpressiveRowDivider()
-        ExpressiveSwitchRow(
-            title = stringResource(R.string.settings_private_space),
-            subtitle = stringResource(R.string.settings_private_space_desc),
-            checked = s.drawer.showPrivateSpace,
-            onCheckedChange = viewModel::setShowPrivateSpace,
-            shared = true,
-        )
-    }
+    ExpressiveRowDivider()
+    ExpressiveSwitchRow(
+        title = stringResource(R.string.settings_private_space),
+        subtitle = stringResource(R.string.settings_private_space_desc),
+        checked = s.drawer.showPrivateSpace,
+        onCheckedChange = viewModel::setShowPrivateSpace,
+        shared = true,
+    )
 }
 
 /**

@@ -8,7 +8,7 @@ Taken 7 Dec 2026 on commit `a56052dc` (tag `v2.2.6-base`, branch `rebuild/3.0`).
 |---|---|
 | `assembleDebug testDebugUnitTest`, all modules, after a config change | 3 min 5 s (167 of 616 tasks run) |
 | Same, nothing changed (configuration cache reused) | 25 s |
-| Kotlin compiler warnings (`^w:`) | 0 |
+| Kotlin compiler warnings (`^w:`) | 0 on a cached build; a full recompile showed 4 (fixed in WP1) |
 | Compiler errors | 0 |
 | Unit tests (JVM + Robolectric) | 458, 0 failures |
 | Debug APK size (`app-debug.apk`) | 49.7 MB (49,710,687 bytes) |
