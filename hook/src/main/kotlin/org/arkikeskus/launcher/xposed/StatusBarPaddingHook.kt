@@ -148,7 +148,7 @@ internal object StatusBarPaddingHook {
 
     private fun fetch(context: Context) {
         val answer: Bundle = catching {
-            context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), METHOD, null, null)
+            ToFolark.call(context, METHOD)
         }.getOrNull() ?: return
         on = answer.getBoolean(EXTRA_ON, false)
         innerDp = answer.getInt(EXTRA_INNER, 0)

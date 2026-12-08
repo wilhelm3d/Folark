@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -269,7 +268,7 @@ internal object SplitThreeHook {
         // "Ready" first, then the listener's state: Folark resets what it knows on "ready".
         ToFolark.outbox.execute {
             catching {
-                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), SplitThree.METHOD_READY, null, null)
+                ToFolark.call(context, SplitThree.METHOD_READY)
             }
         }
         // Which Folark install this System UI runs the module code of (kept until it restarts):
@@ -289,7 +288,7 @@ internal object SplitThreeHook {
         ToFolark.outbox.schedule({
             val ok = catching {
                 val extras = android.os.Bundle().apply { putLong(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD, loadedBuild) }
-                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), org.arkikeskus.launcher.data.ModulePrefs.METHOD_BUILD, null, extras)
+                ToFolark.call(context, org.arkikeskus.launcher.data.ModulePrefs.METHOD_BUILD, null, extras)
                     ?.getBoolean(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD) == true
             }.getOrDefault(false)
             if (!ok && tries < BUILD_MAX_TRIES) reportBuild(context, tries + 1)

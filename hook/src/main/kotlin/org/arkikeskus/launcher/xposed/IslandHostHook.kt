@@ -5,7 +5,6 @@ import android.database.ContentObserver
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
-import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Handler
@@ -135,8 +134,8 @@ internal object IslandHostHook {
             val context = appContext()
             if (context != null) watchAsks(context)
             val linked = context != null && catching {
-                context.contentResolver.call(
-                    Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), IslandHost.METHOD_LINK, null,
+                ToFolark.call(
+                    context, IslandHost.METHOD_LINK, null,
                     Bundle().apply {
                         putBinder(IslandHost.EXTRA_HOST, host)
                         putInt(IslandHost.EXTRA_VERSION, IslandHost.VERSION)

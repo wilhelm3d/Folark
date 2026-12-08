@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         applicationId = "org.arkikeskus.launcher"
-        versionCode = 229
+        versionCode = 230
         versionName = "2.2.6"
     }
 

@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -217,8 +216,8 @@ internal object ShadeDockHook {
 
     /** Tells Folark the shade [open]s or closes and asks where its dock is (blocking; null when Folark didn't answer). */
     private fun tellFolark(context: Context, open: Boolean, footerWidth: Int, gap: Int): IntArray? = catching {
-        context.contentResolver.call(
-            Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), ShadeDock.METHOD, null,
+        ToFolark.call(
+            context, ShadeDock.METHOD, null,
             Bundle().apply {
                 putBoolean(ShadeDock.EXTRA_OPEN, open)
                 putInt(ShadeDock.EXTRA_FOOTER_WIDTH, footerWidth)

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 3.0 rebuild, WP3 part 7: one binder from the module to Folark (8 December)
+- Every call the module makes into Folark now goes over one binder: split answers and events, the unlock, the settings the System UI hooks read (status bar margins, divider stops), the shade's dock, the module's build and self-test reports, the island link, and the launcher's Recents question. Before, each was a call to Folark's provider of its own.
+- Why: a provider call from System UI first asks the system for Folark's provider (a call into the activity manager, which may wait for its lock) and lets go of it after, every time. Over the binder a call is one transaction straight to Folark.
+- Folark's provider stays the door: the module's first call goes through it, which also starts Folark when it isn't running, and gets the binder back. When Folark dies or is updated, the module goes through the door again on its next call; when Folark can't be reached at all (right after a boot), calls go through the provider as before.
+- The calls themselves are unchanged: the binder hands each one to the provider's own handlers, so the two ways can't drift apart and a module copy from before still works. Each call on the binder checks who sent it by the sender's uid: only System UI for System UI's calls, only the module's launchers for the Recents question.
+- A unit test keeps it that way: no hook may call Folark's provider except through the one door.
+- On the razr, installing this build (version code 230) swapped the module into the running System UI (same process; the old copy's 39 hooks removed). The new copy's first calls into Folark were answered at once: the divider stops' settings, the island link. Not caught yet: a call seen on the wire over the binder itself (the kernel's binder trace showed none from System UI to Folark while the shade opened and closed on the cover screen; the next unlock or split would show one).
+
 ### 3.0 rebuild, WP3 part 6: what uses the camera, for the island (8 December)
 - The module now tells Folark what uses the camera, the microphone, location or screen sharing, and which app, as System UI's privacy chip and dot show it. Only System UI knows all four together with the app behind each (its `PrivacyItemController`); the island (WP7) will show them from here.
 - It reads only, and only while Folark listens. The module catches System UI's list when System UI's own parts register with it, adds one callback of its own while Folark watches, and takes it away again as soon as Folark stops watching or dies. With the island hidden, nothing of this runs. Each change goes to Folark as one one-way call; nothing runs per frame.

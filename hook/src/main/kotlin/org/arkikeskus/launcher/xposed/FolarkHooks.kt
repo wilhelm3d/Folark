@@ -259,10 +259,7 @@ internal object FolarkHooks {
     /** Asks Folark for its two switches (blocking; on [worker] only). */
     private fun fetch(context: Context) {
         val bundle = catching {
-            context.contentResolver.call(
-                Uri.parse("content://$STATE_AUTHORITY"), "state", null,
-                Bundle().apply { putInt(RecentsHook.EXTRA_COMPAT, compat) },
-            )
+            ToFolark.call(context, "state", null, Bundle().apply { putInt(RecentsHook.EXTRA_COMPAT, compat) })
         }.getOrNull() ?: return // Folark not answering: keep the last known answer
         cached = bundle.getBoolean("replace", false)
         cachedSearch = bundle.getBoolean("search", false)

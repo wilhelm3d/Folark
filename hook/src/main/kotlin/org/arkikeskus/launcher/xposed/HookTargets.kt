@@ -1,7 +1,6 @@
 package org.arkikeskus.launcher.xposed
 
 import android.content.Context
-import android.net.Uri
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import org.arkikeskus.launcher.device.Platform
@@ -156,7 +155,7 @@ internal object HookSelfTest {
         ToFolark.outbox.schedule({
             val stored = catching {
                 val context = appContext() ?: return@catching false
-                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), ModuleSelfTest.METHOD, null, report.toBundle())
+                ToFolark.call(context, ModuleSelfTest.METHOD, null, report.toBundle())
                     ?.getBoolean(ModuleSelfTest.EXTRA_STORED) == true
             }.getOrDefault(false)
             if (!stored && tries < MAX_TRIES) sendTry(report, tries + 1)

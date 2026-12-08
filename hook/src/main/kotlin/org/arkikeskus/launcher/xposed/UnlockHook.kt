@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.xposed
 
 import android.app.ActivityManager
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import org.arkikeskus.launcher.model.catching
@@ -61,9 +60,7 @@ internal object UnlockHook {
                     putString(SystemUnlock.EXTRA_TOP, topPackage(context))
                     putBoolean(SystemUnlock.EXTRA_SWIPE, bySwipe)
                 }
-                context.contentResolver.call(
-                    Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), SystemUnlock.METHOD_UNLOCK, null, extras,
-                )
+                ToFolark.call(context, SystemUnlock.METHOD_UNLOCK, null, extras)
             }
         }
     }
