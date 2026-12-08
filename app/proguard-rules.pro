@@ -17,6 +17,10 @@
 # We only silence warnings about them — we must NOT -keep them, or R8 would copy the compile-only
 # stub into the APK, duplicating Vector's framework classes and breaking module loading.
 -dontwarn de.robv.android.xposed.**
+# The same for libxposed API 102 (io.github.libxposed.api.*), which Vector provides at runtime and
+# refuses to load a module that bundles. FolarkModule is listed in META-INF/xposed/java_init.list
+# and kept by the org.arkikeskus.launcher.xposed rule above.
+-dontwarn io.github.libxposed.**
 
 # Folark as Android's Recents app: its gesture receiver overrides Android's hidden
 # InputEventReceiver (compile-only stub, never packaged). Keep the names so the override stays one.

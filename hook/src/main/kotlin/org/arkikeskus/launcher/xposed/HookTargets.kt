@@ -2,7 +2,6 @@ package org.arkikeskus.launcher.xposed
 
 import android.content.Context
 import android.net.Uri
-import de.robv.android.xposed.XposedHelpers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import org.arkikeskus.launcher.device.Platform
@@ -74,7 +73,7 @@ internal class HookProbe(val feature: HookFeature, private val loader: ClassLoad
      */
     fun cls(vararg names: String, optional: Boolean = false): Class<*>? {
         for (name in names) {
-            catching { XposedHelpers.findClass(name, loader) }.getOrNull()?.let { return it }
+            Hooks.findClass(name, loader)?.let { return it }
         }
         if (!optional) missing += names.first()
         return null
@@ -89,7 +88,7 @@ internal class HookProbe(val feature: HookFeature, private val loader: ClassLoad
      */
     fun hookAll(cls: Class<*>?, method: String, callback: HookCallback, optional: Boolean = false): Int {
         if (cls == null) return 0
-        val count = catching { Hooks.hookAll(cls, method, callback).size }.getOrDefault(0)
+        val count = catching { Hooks.hookAll(cls, method, callback) }.getOrDefault(0)
         if (count == 0 && !optional) missing += "${cls.simpleName}.$method"
         hooked += count
         return count

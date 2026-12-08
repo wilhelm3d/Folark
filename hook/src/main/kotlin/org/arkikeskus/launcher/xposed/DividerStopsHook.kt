@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
-import de.robv.android.xposed.XposedHelpers
 import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.system.HookFeature
 
@@ -157,7 +156,7 @@ internal object DividerStopsHook {
      */
     private fun hookFree(loader: ClassLoader, probe: HookProbe) {
         var hooked = 0
-        val algorithm = SystemUiClass.DIVIDER_SNAP_ALGORITHM.names.firstNotNullOfOrNull { catching { XposedHelpers.findClass(it, loader) }.getOrNull() }
+        val algorithm = SystemUiClass.DIVIDER_SNAP_ALGORITHM.names.firstNotNullOfOrNull { Hooks.findClass(it, loader) }
         if (algorithm != null) {
             hooked += catching {
                 Hooks.hookAll(algorithm, "getSplitStateByDividerPositions", object : HookCallback() {
@@ -170,7 +169,7 @@ internal object DividerStopsHook {
                             freeState(param.thisObject, position)?.let { param.result = it }
                         }
                     }
-                }).size
+                })
             }.getOrDefault(0)
             hooked += catching {
                 Hooks.hookAll(algorithm, "calculateNearestSplitSnapPosition", object : HookCallback() {
@@ -184,10 +183,10 @@ internal object DividerStopsHook {
                             if (threeFree(param.thisObject, minOf(a, b), maxOf(a, b))) param.result = STATE_THREE_EVEN
                         }
                     }
-                }).size
+                })
             }.getOrDefault(0)
         }
-        catching { XposedHelpers.findClass(SystemUiClass.SPLIT_LAYOUT_TWO.names.first(), loader) }.getOrNull()?.let { cls ->
+        Hooks.findClass(SystemUiClass.SPLIT_LAYOUT_TWO.names.first(), loader)?.let { cls ->
             hooked += catching {
                 Hooks.hookAll(cls, "onDividerFinishMoving", object : HookCallback() {
                     override fun before(param: HookCall) {
@@ -205,10 +204,10 @@ internal object DividerStopsHook {
                     }
 
                     override fun after(param: HookCall) = reportLayoutSoon()
-                }).size
+                })
             }.getOrDefault(0)
         }
-        catching { XposedHelpers.findClass(SystemUiClass.SPLIT_LAYOUT_THREE.names.first(), loader) }.getOrNull()?.let { cls ->
+        Hooks.findClass(SystemUiClass.SPLIT_LAYOUT_THREE.names.first(), loader)?.let { cls ->
             hooked += catching {
                 Hooks.hookAll(cls, "onDividerFinishMoving", object : HookCallback() {
                     override fun before(param: HookCall) {
@@ -221,12 +220,12 @@ internal object DividerStopsHook {
                     }
 
                     override fun after(param: HookCall) = reportLayoutSoon()
-                }).size
+                })
             }.getOrDefault(0)
         }
         // Motorola's own divider animations (any not started by Folark's free divider).
         for (name in LAYOUTS) {
-            val cls = catching { XposedHelpers.findClass(name, loader) }.getOrNull() ?: continue
+            val cls = Hooks.findClass(name, loader) ?: continue
             // A snap to one of Folark's layouts (⅓ / ⅔, three apps all on screen) is Folark's own,
             // whoever asked for it (the free divider, the size buttons, 33/33/33).
             hooked += catching {
@@ -244,7 +243,7 @@ internal object DividerStopsHook {
                         if (snapSetOurs.get() == true) ours = false
                         snapSetOurs.set(false)
                     }
-                }).size
+                })
             }.getOrDefault(0)
             val names = cls.declaredMethods.map { it.name }.filter { it.startsWith("flingDividerPosition") }.toSet()
             for (name in names) {
@@ -253,7 +252,7 @@ internal object DividerStopsHook {
                         override fun before(param: HookCall) {
                             if (!ours) motoUntil = android.os.SystemClock.uptimeMillis() + MOTO_WINDOW_MS
                         }
-                    }).size
+                    })
                 }.getOrDefault(0)
             }
         }
@@ -299,7 +298,7 @@ internal object DividerStopsHook {
     private fun hookDragAndLock(loader: ClassLoader): Int {
         var hooked = 0
         for (name in LAYOUTS) {
-            val cls = catching { XposedHelpers.findClass(name, loader) }.getOrNull() ?: continue
+            val cls = Hooks.findClass(name, loader) ?: continue
             val three = SystemUiClass.SPLIT_LAYOUT_THREE.matches(name)
             // S13: a locked divider counts as one Motorola doesn't let move (its own check).
             hooked += catching {
@@ -307,7 +306,7 @@ internal object DividerStopsHook {
                     override fun after(param: HookCall) {
                         if (lock == "all" || (lock == "two" && !three) || (lock == "three" && three)) param.result = true
                     }
-                }).size
+                })
             }.getOrDefault(0)
             // S5 / S6: the drag starts (Folark shows its marks) and passes ⅓, ½, ⅔ (a tick).
             hooked += catching {
@@ -315,7 +314,7 @@ internal object DividerStopsHook {
                     override fun before(param: HookCall) {
                         catching { onDragMove(param.thisObject, param.args[0] as Int, param.args[1] as Int, three) }
                     }
-                }).size
+                })
             }.getOrDefault(0)
             // S7: Motorola puts the divider back on one of its fixed stops after a turn or fold.
             hooked += catching {
@@ -331,7 +330,7 @@ internal object DividerStopsHook {
                             }
                         }.onFailure { log("keep size: Motorola's kept ($it)") }
                     }
-                }).size
+                })
             }.getOrDefault(0)
         }
         return hooked
@@ -630,7 +629,7 @@ internal object DividerStopsHook {
      * Motorola's own layouts stay Motorola's.
      */
     private fun hookTwoAppBounds(loader: ClassLoader, probe: HookProbe) {
-        val cls = catching { XposedHelpers.findClass(SystemUiClass.SPLIT_LAYOUT_MANAGER.names.first(), loader) }.getOrNull() ?: return probe.miss(SystemUiClass.SPLIT_LAYOUT_MANAGER.shortName)
+        val cls = Hooks.findClass(SystemUiClass.SPLIT_LAYOUT_MANAGER.names.first(), loader) ?: return probe.miss(SystemUiClass.SPLIT_LAYOUT_MANAGER.shortName)
         val hooked = catching {
             Hooks.hookAll(cls, "updateBoundsWithSnapPositionStageUISpec", object : HookCallback() {
                 override fun before(param: HookCall) {
@@ -645,7 +644,7 @@ internal object DividerStopsHook {
                         }
                     }.onFailure { log("divider stops: Motorola's sizing kept ($it)") }
                 }
-            }).size
+            })
         }.getOrDefault(0)
         log(if (hooked > 0) "divider stops: two-app sizes laid out ($hooked)" else "divider stops: no two-app sizing here")
         probe.counted(hooked)

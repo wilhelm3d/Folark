@@ -293,6 +293,27 @@ object SystemBridge {
         return (RootShell.run(command) != null).asResult(Backend.ROOT)
     }
 
+    /**
+     * Whether [importVectorPrefs] has yet to run, so the app starts no coroutine for it after
+     * that. One file check.
+     */
+    fun vectorPrefsImportDue(context: Context): Boolean = VectorPrefsImport.due(context)
+
+    /**
+     * Once after the module moved to libxposed API 102: brings Folark's own small settings files
+     * back from the folder Vector kept them in ([VectorPrefsImport]). Done(count) when it ran (or
+     * had already run: 0); Unavailable without root, then it is tried again at the next start.
+     * Blocking.
+     */
+    fun importVectorPrefs(context: Context): SystemResult<Int> {
+        if (!VectorPrefsImport.due(context)) return SystemResult.Done(0, Backend.ROOT)
+        if (!rootAvailable()) {
+            android.util.Log.w("Folark", "no root for the one-time settings import; trying again at the next start")
+            return SystemResult.Unavailable(NO_ROOT)
+        }
+        return VectorPrefsImport.run(context) { command -> RootShell.run(command) }.asResult(Backend.ROOT, "root did not answer")
+    }
+
     // ------------------------------------------------------------------ System UI tools (ROOT)
 
     /** Restarts System UI (it comes back by itself in a few seconds). Blocking. */
