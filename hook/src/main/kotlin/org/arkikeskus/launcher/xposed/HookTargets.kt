@@ -45,6 +45,12 @@ internal enum class SystemUiClass(vararg val names: String) {
     SPLIT_LAYOUT_MANAGER("com.android.wm.shell.common.split.SplitLayoutManager"),
     SPLIT_LAYOUT_TWO("com.android.wm.shell.common.split.SplitLayout2Apps"),
     SPLIT_LAYOUT_THREE("com.android.wm.shell.common.split.SplitLayoutCarousel3Apps"),
+
+    /** What uses the camera, mic, location or screen, as the privacy chip and dot show it. */
+    PRIVACY_ITEM_CONTROLLER("com.android.systemui.privacy.PrivacyItemController"),
+    PRIVACY_CALLBACK("com.android.systemui.privacy.PrivacyItemController\$Callback"),
+    PRIVACY_ITEM("com.android.systemui.privacy.PrivacyItem"),
+    PRIVACY_APPLICATION("com.android.systemui.privacy.PrivacyApplication"),
     ;
 
     /** True when [name] is one of this class's names (a view's own class, a parameter type). */

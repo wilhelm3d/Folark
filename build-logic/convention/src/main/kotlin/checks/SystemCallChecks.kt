@@ -35,7 +35,7 @@ object SystemCallChecks {
             """\bRootGrants\.(grant|grantEverything|grantRuntime|allowOverlay|makeDefaultHome|restoreIfNeeded)\(""",
             """\bSystemTaskbar\.apply\(""",
             """\bSystemUpdates\.(setEnabled|allowed)\(""",
-            """\bSystemUiIsland\.(show|move|hide|ask)\(""",
+            """\bSystemUiIsland\.(show|move|hide|ask|privacy)\(""",
         ).joinToString("|"),
     )
 

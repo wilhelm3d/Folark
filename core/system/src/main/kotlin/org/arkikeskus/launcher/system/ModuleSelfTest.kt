@@ -41,6 +41,9 @@ enum class HookFeature(val key: String) {
 
     /** Shade buttons beside the dock (ShadeDockHook). */
     SHADE_DOCK("shade_dock"),
+
+    /** What uses the camera, mic, location or screen, for the island (PrivacyTap). */
+    PRIVACY("privacy"),
     ;
 
     companion object {

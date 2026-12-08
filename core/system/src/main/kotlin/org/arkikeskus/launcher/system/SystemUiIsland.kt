@@ -12,9 +12,13 @@ import android.os.Parcel
 import android.view.SurfaceControlViewHost
 import android.view.View
 import android.window.InputTransferToken
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
 import org.arkikeskus.launcher.model.catching
 
 /**
@@ -29,6 +33,8 @@ import org.arkikeskus.launcher.model.catching
  *    adds an empty window there and answers [HOST_READY] with that window's host token.
  * 3. Folark draws the island in its own process ([SurfaceControlViewHost]) and sends the surface
  *    with [ATTACH]; [MOVE] and [REMOVE] follow as the island changes.
+ * 4. While Folark wants to know what uses the camera, microphone, location or screen, it sends
+ *    [WATCH_PRIVACY]; System UI answers [PRIVACY_CHANGED] on each change until [UNWATCH_PRIVACY].
  * Every call is one-way: neither process ever waits for the other.
  */
 object IslandHost {
@@ -39,7 +45,13 @@ object IslandHost {
     const val EXTRA_LINKED = "linked"
 
     /** Raised when the wire changes in a way the other side must know about. */
-    const val VERSION = 1
+    const val VERSION = 2
+
+    /** The oldest module copy Folark still links to (version 1: the window only, no privacy). */
+    const val MIN_VERSION = 1
+
+    /** The first version whose module answers [WATCH_PRIVACY]. */
+    const val PRIVACY_SINCE = 2
 
     /** Folark's provider (the module's `RecentsHook.STATE_AUTHORITY`). */
     private const val AUTHORITY = "org.arkikeskus.launcher.recentshook"
@@ -62,8 +74,26 @@ object IslandHost {
     /** Folark → System UI: take the window away (display). */
     const val REMOVE = IBinder.FIRST_CALL_TRANSACTION + 3
 
+    /** Folark → System UI: tell this callback what uses the camera, mic, location, screen (callback). */
+    const val WATCH_PRIVACY = IBinder.FIRST_CALL_TRANSACTION + 4
+
+    /** Folark → System UI: stop telling this callback (callback). */
+    const val UNWATCH_PRIVACY = IBinder.FIRST_CALL_TRANSACTION + 5
+
     /** System UI → Folark: the window is up; here is its input transfer token (display, token). */
     const val HOST_READY = IBinder.FIRST_CALL_TRANSACTION
+
+    /** System UI → Folark: what is in use now ([PRIVACY_FOUND] and the uses, or [PRIVACY_NOT_FOUND]). */
+    const val PRIVACY_CHANGED = IBinder.FIRST_CALL_TRANSACTION + 1
+
+    /** The module has System UI's privacy list; the uses follow ([writePrivacy]). */
+    const val PRIVACY_FOUND = 0
+
+    /** The module has not caught System UI's privacy list (an Android update moved it, or not yet). */
+    const val PRIVACY_NOT_FOUND = 1
+
+    /** More uses than this in one answer are cut off (a broken parcel can't make Folark allocate much). */
+    private const val MAX_PRIVACY_USES = 64
 
     /** Writes [rect] as four ints (display pixels). */
     fun writeRect(parcel: Parcel, rect: Rect) {
@@ -77,6 +107,31 @@ object IslandHost {
     fun readRect(parcel: Parcel): Rect? {
         val rect = Rect(parcel.readInt(), parcel.readInt(), parcel.readInt(), parcel.readInt())
         return rect.takeIf { it.width() > 0 && it.height() > 0 }
+    }
+
+    /** Writes [uses] after [PRIVACY_FOUND]: a count, then kind, package, uid and paused for each. */
+    fun writePrivacy(parcel: Parcel, uses: List<PrivacyUse>) {
+        parcel.writeInt(uses.size)
+        for (use in uses) {
+            parcel.writeString(use.kind.name)
+            parcel.writeString(use.packageName)
+            parcel.writeInt(use.uid)
+            parcel.writeInt(if (use.paused) 1 else 0)
+        }
+    }
+
+    /** Reads what [writePrivacy] wrote; a use with an unknown kind or no package is left out. */
+    fun readPrivacy(parcel: Parcel): List<PrivacyUse> {
+        val count = parcel.readInt().coerceIn(0, MAX_PRIVACY_USES)
+        val uses = ArrayList<PrivacyUse>(count)
+        repeat(count) {
+            val kind = PrivacyKind.of(parcel.readString())
+            val packageName = parcel.readString()
+            val uid = parcel.readInt()
+            val paused = parcel.readInt() != 0
+            if (kind != null && !packageName.isNullOrEmpty()) uses += PrivacyUse(kind, packageName, uid, paused)
+        }
+        return uses
     }
 
     /** Whether [uid] belongs to [packageName] (each side checks who calls it). */
@@ -93,8 +148,12 @@ object IslandHost {
  * only gives it a place: one window per display, sized to the island, holding Folark's surface.
  * So the island's code exists once for all hosts, and System UI does no island work of its own.
  *
+ * The same host also tells Folark what uses the camera, microphone, location or screen ([privacy]),
+ * which only System UI knows in full; the island shows it like System UI's privacy chip.
+ *
  * Main thread only for [show], [move] and [hide] (they post when called from elsewhere). Nothing
- * runs while nothing shows: no session, no binder traffic. Callers go through [SystemBridge].
+ * runs while nothing shows: no session, no binder traffic; the privacy list is only sent while
+ * something collects [privacy]. Callers go through [SystemBridge].
  */
 object SystemUiIsland {
     private const val SYSTEMUI = "com.android.systemui"
@@ -103,8 +162,15 @@ object SystemUiIsland {
 
     /** System UI's host binder, from the module's last offer; null while there is none. */
     @Volatile private var host: IBinder? = null
+    @Volatile private var hostVersion = 0
     private var hostDeath: IBinder.DeathRecipient? = null
     private var appContext: Context? = null
+
+    /** How many collect [privacy] now. Main thread only. */
+    private var privacyWatchers = 0
+
+    /** The last answer about the privacy list; null while nobody watches or no answer came yet. */
+    private val privacyState = MutableStateFlow<SystemResult<List<PrivacyUse>>?>(null)
 
     private val linkedState = MutableStateFlow(false)
 
@@ -120,16 +186,26 @@ object SystemUiIsland {
     }
 
     /**
-     * System UI's answers ([IslandHost.HOST_READY]). Only System UI may call it: another app with
-     * this binder could otherwise make Folark draw into a window of its own.
+     * System UI's answers ([IslandHost.HOST_READY], [IslandHost.PRIVACY_CHANGED]). Only System UI
+     * may call it: another app with this binder could otherwise make Folark draw into a window of
+     * its own, or show a camera use that isn't there.
      */
     private val callback = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code != IslandHost.HOST_READY) return super.onTransact(code, data, reply, flags)
+            if (code != IslandHost.HOST_READY && code != IslandHost.PRIVACY_CHANGED) return super.onTransact(code, data, reply, flags)
             catching {
                 data.enforceInterface(IslandHost.CALLBACK_DESCRIPTOR)
                 val context = appContext ?: return@catching
                 if (!IslandHost.isUid(context, Binder.getCallingUid(), SYSTEMUI)) return@catching
+                if (code == IslandHost.PRIVACY_CHANGED) {
+                    val answer = if (data.readInt() == IslandHost.PRIVACY_FOUND) {
+                        SystemResult.Done(IslandHost.readPrivacy(data).tidy(), Backend.HOOK)
+                    } else {
+                        SystemResult.Refused(Backend.HOOK, PRIVACY_NOT_FOUND)
+                    }
+                    main.post { if (privacyWatchers > 0) privacyState.value = answer }
+                    return@catching
+                }
                 val displayId = data.readInt()
                 val token = data.readTypedObject(InputTransferToken.CREATOR) ?: return@catching
                 main.post { catching { hostReady(displayId, token) } }
@@ -142,12 +218,31 @@ object SystemUiIsland {
      * The module in System UI offers its host (Folark's provider, after it checked the caller).
      * A new offer replaces the old one: System UI restarted, or a module update replaced the copy
      * there and the old windows went with it, so whatever shows is put up again in the new host.
+     * An older module copy (the legacy API keeps it until System UI restarts) still gives the
+     * island its window; only what it can't answer ([privacy]) is unavailable.
      */
     fun link(context: Context, binder: IBinder, version: Int): Boolean {
-        if (version != IslandHost.VERSION) return false
+        if (version !in IslandHost.MIN_VERSION..IslandHost.VERSION) return false
         appContext = context.applicationContext
-        main.post { catching { onLinked(binder) } }
+        main.post { catching { onLinked(binder, version) } }
         return true
+    }
+
+    /**
+     * What uses the camera, microphone, location or screen now, as System UI's privacy chip shows
+     * it, and each change after. System UI is only asked while this is collected (the first
+     * collector starts it, the last one stops it), so collect it only while the result shows.
+     * Unavailable without the module (or with one too old to answer); Refused when the module
+     * hasn't found System UI's privacy list.
+     */
+    fun privacy(context: Context): Flow<SystemResult<List<PrivacyUse>>> = flow {
+        val app = context.applicationContext
+        onMain { watchPrivacy(app) }
+        try {
+            emitAll(privacyState.filterNotNull())
+        } finally {
+            onMain { unwatchPrivacy() }
+        }
     }
 
     /**
@@ -195,13 +290,14 @@ object SystemUiIsland {
         send(IslandHost.REMOVE) { writeInt(displayId) }
     }
 
-    private fun onLinked(binder: IBinder) {
+    private fun onLinked(binder: IBinder, version: Int) {
         val old = host
         if (old === binder) return
         hostDeath?.let { death -> old?.let { catching { it.unlinkToDeath(death, 0) } } }
         val death = IBinder.DeathRecipient { main.post { onHostGone(binder) } }
         if (catching { binder.linkToDeath(death, 0) }.isFailure) return
         host = binder
+        hostVersion = version
         hostDeath = death
         linkedState.value = true
         // The old windows are gone with the old host: each island is put up again, freshly drawn
@@ -210,6 +306,8 @@ object SystemUiIsland {
             release(session)
             prepare(session)
         }
+        // A new copy of the module knows no watcher yet.
+        if (privacyWatchers > 0) startPrivacy()
     }
 
     /** System UI died (or restarted): its windows are gone; the next System UI offers again. */
@@ -219,6 +317,39 @@ object SystemUiIsland {
         hostDeath = null
         linkedState.value = false
         sessions.values.forEach { release(it) }
+        if (privacyWatchers > 0) privacyState.value = SystemResult.Unavailable(NO_HOST)
+    }
+
+    /** One more collector of [privacy]; the first one asks System UI to start telling. */
+    private fun watchPrivacy(context: Context) {
+        appContext = context
+        privacyWatchers++
+        if (privacyWatchers > 1) return
+        if (host == null) {
+            privacyState.value = SystemResult.Unavailable(NO_HOST)
+            // Folark started after System UI: the module offers its host, and [onLinked] starts it.
+            ask(context)
+        } else {
+            startPrivacy()
+        }
+    }
+
+    /** One collector of [privacy] less; with the last one gone System UI stops telling. */
+    private fun unwatchPrivacy() {
+        if (privacyWatchers == 0) return
+        privacyWatchers--
+        if (privacyWatchers > 0) return
+        send(IslandHost.UNWATCH_PRIVACY) { writeStrongBinder(callback) }
+        // The next collector starts from a fresh answer, not from what was true back then.
+        privacyState.value = null
+    }
+
+    private fun startPrivacy() {
+        if (hostVersion < IslandHost.PRIVACY_SINCE) {
+            privacyState.value = SystemResult.Unavailable(OLD_MODULE)
+            return
+        }
+        send(IslandHost.WATCH_PRIVACY) { writeStrongBinder(callback) }
     }
 
     private fun prepare(session: Session) {
@@ -269,4 +400,9 @@ object SystemUiIsland {
     private inline fun onMain(crossinline block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) catching { block() } else main.post { catching { block() } }
     }
+
+    /** Reasons the privacy list is missing, as [SystemResult] carries them (shown in System access). */
+    private const val NO_HOST = "no module in System UI"
+    private const val OLD_MODULE = "the module in System UI is older than Folark; restart System UI"
+    private const val PRIVACY_NOT_FOUND = "System UI's privacy list not found"
 }

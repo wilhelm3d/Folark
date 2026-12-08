@@ -258,6 +258,13 @@ object SystemBridge {
     /** Takes it away again. */
     fun hideIslandInSystemUi(displayId: Int) = SystemUiIsland.hide(displayId)
 
+    /**
+     * What uses the camera, microphone, location or screen now, and which app, from System UI's
+     * privacy list (only the module can read it there), then each change. System UI is asked only
+     * while this is collected: collect it only while the result is on screen.
+     */
+    fun privacyInUse(context: Context): Flow<SystemResult<List<PrivacyUse>>> = SystemUiIsland.privacy(context)
+
     // ------------------------------------------------------------------ tasks and apps (ROOT)
 
     private const val NO_ROOT = "no root"

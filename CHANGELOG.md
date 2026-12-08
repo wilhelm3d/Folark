@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 3.0 rebuild, WP3 part 6: what uses the camera, for the island (8 December)
+- The module now tells Folark what uses the camera, the microphone, location or screen sharing, and which app, as System UI's privacy chip and dot show it. Only System UI knows all four together with the app behind each (its `PrivacyItemController`); the island (WP7) will show them from here.
+- It reads only, and only while Folark listens. The module catches System UI's list when System UI's own parts register with it, adds one callback of its own while Folark watches, and takes it away again as soon as Folark stops watching or dies. With the island hidden, nothing of this runs. Each change goes to Folark as one one-way call; nothing runs per frame.
+- It travels over the island host's binder, with the same caller checks. The wire's version is now 2; an older module copy still gives the island its window, only without this list. Across a module update the old copy hands over System UI's list and takes its callback away.
+- Folark tidies the list: a use reported twice shows once, an ongoing one wins over one that just ended, and the order (camera, microphone, location, screen; then by app) doesn't jump when System UI only changes its time stamps.
+- Settings ▸ Support ▸ System access shows the list as System UI has it now, read only while the page is on screen: open the camera and it shows there. The module's self-test has a new line for it, so a System UI update that moves the list shows up there.
+- Shade and status bar state already come from System UI through the Recents service, and volume and brightness are open to any app (WP6); so this part only adds the privacy list.
+- On the razr, installing this build (version code 229) swapped the module into the running System UI again (same process; the old copy's 37 hooks removed), and the island host linked to Folark at once. During a WhatsApp call, System access showed "Microphone: WhatsApp" and "Location: THX", as System UI's chip had them. System UI's own list of privacy callbacks showed the module's one while the page was open and no longer once it was left. The self-test reported nothing missing, and neither process logged an error.
+
 ### 3.0 rebuild, WP3 part 5: a place for the island in System UI (8 December)
 - The module now keeps a place for the Dynamic Island inside System UI: a window in System UI's own window stack, the kind the WP0 spike showed above the lock screen and the shade, where Folark's own windows can't go. Folark still draws the island itself, in its own process (`SurfaceControlViewHost`); System UI only shows that surface in its window and passes the touches on it back to Folark. So the island's code exists once for every host, and System UI does no island work of its own.
 - It hooks no System UI class, so no System UI update can break it. Idle, it costs System UI one binder object and one observer. While the island shows, the window hides itself as soon as the screen leaves "on" (always-on display, screen off), where the spike showed it would otherwise stay.
@@ -9,7 +18,7 @@
 - Settings ▸ Support ▸ System access ▸ Show the island in System UI: a test pill around the camera hole for five seconds (cover: centred on the hole; inner: the hole at its right end). Tap it to close it, which also checks that touches reach Folark.
 - On the razr's cover screen, installing this build (version code 228) swapped the module into the running System UI again without a restart; the host offered itself to Folark at once. The test pill showed in System UI's window centred on the camera hole (270 × 90 px around the 68 px hole), above Folark's Settings and above the open quick settings. A tap closed it at once, so touches reach Folark through System UI's window; untouched, it closed itself after five seconds. No errors in either process.
 - Still for you at the phone: the lock screen (secure and swipe), the inner screen with its top-right hole, folding while the pill shows, and that it hides on the always-on display.
-- Not yet: the island itself (WP7), and the read-only taps for the island (camera and microphone in use, volume and brightness, the shade).
+- Not yet: the island itself (WP7).
 
 ### 3.0 rebuild, WP3 part 4: module updates without a System UI restart (8 December)
 - A Folark update now replaces the module's code in System UI and Motorola's launcher while they keep running (libxposed API 102's hot reload, `autoHotReload` in `module.prop`). Before, the new hooks only came with the next System UI restart or reboot.

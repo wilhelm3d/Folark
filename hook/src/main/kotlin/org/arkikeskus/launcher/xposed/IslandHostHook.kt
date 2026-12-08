@@ -32,7 +32,8 @@ import org.arkikeskus.launcher.system.IslandHost
  *
  * The module draws nothing itself: it adds the window when Folark asks, passes Folark the window's
  * host token (so touches on the island reach Folark), shows Folark's surface in it, moves and
- * removes it. It hooks no System UI class, so no System UI update can break it.
+ * removes it. It hooks no System UI class, so no System UI update can break it. Folark's watch on
+ * System UI's privacy list travels over the same binder and is passed on to [PrivacyTap].
  *
  * Cost in System UI: idle, one binder object and one content observer. While a window is up, a
  * display listener hides it as soon as its display leaves the "on" state (always-on display,
@@ -82,10 +83,18 @@ internal object IslandHostHook {
      */
     private val host = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code !in IslandHost.PREPARE..IslandHost.REMOVE) return super.onTransact(code, data, reply, flags)
+            if (code !in IslandHost.PREPARE..IslandHost.UNWATCH_PRIVACY) return super.onTransact(code, data, reply, flags)
             catching {
                 data.enforceInterface(IslandHost.HOST_DESCRIPTOR)
                 if (Generation.retired || !fromFolark(Binder.getCallingUid())) return@catching
+                // What uses the camera, mic, location or screen: System UI's list, read by PrivacyTap.
+                if (code == IslandHost.WATCH_PRIVACY || code == IslandHost.UNWATCH_PRIVACY) {
+                    val callback = data.readStrongBinder() ?: return@catching
+                    main.post {
+                        catching { if (code == IslandHost.WATCH_PRIVACY) PrivacyTap.watch(callback) else PrivacyTap.unwatch(callback) }
+                    }
+                    return@catching
+                }
                 val displayId = data.readInt()
                 when (code) {
                     IslandHost.PREPARE -> {
