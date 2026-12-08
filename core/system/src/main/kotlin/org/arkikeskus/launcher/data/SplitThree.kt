@@ -86,6 +86,14 @@ object SplitThree {
     const val METHOD_READY = "split3_ready"
     const val METHOD_RESULT = "split3_result"
 
+    /**
+     * With [METHOD_READY]: when System UI started (wall clock) and how long the phone had been up
+     * then. The module tries "ready" again until Folark hears it (after a boot, not before the first
+     * unlock), so Folark's own clock at that moment says nothing about the start.
+     */
+    const val EXTRA_STARTED_AT = "started_at"
+    const val EXTRA_SINCE_BOOT = "since_boot"
+
     private const val SYSTEMUI = "com.android.systemui"
     private const val READY_AT = "split3_ready_at"
     private const val READY_FOR_MS = 14L * 24 * 3600 * 1000
@@ -112,20 +120,22 @@ object SplitThree {
     private fun prefs(context: Context) = context.getSharedPreferences(ModulePrefs.FILE, 0)
 
     /**
-     * System UI (Folark's module there) has started. True when it started right after one of
-     * Folark's requests: the module's split requests are paused from now on ([paused]) and the
-     * caller tells the person so.
+     * System UI (Folark's module there) has started, at [startedAt] with the phone up [sinceBoot]
+     * ms then (null from a module older than these extras: now). True when it started right after
+     * one of Folark's requests: the module's split requests are paused from now on ([paused]) and
+     * the caller tells the person so.
      */
-    fun onReady(context: Context): Boolean = catching {
+    fun onReady(context: Context, startedAt: Long? = null, sinceBoot: Long? = null): Boolean = catching {
         val p = prefs(context)
         val now = System.currentTimeMillis()
+        val started = startedAt ?: now
         val lastAt = p.getLong(LAST_REQUEST_AT, 0L)
-        // A System UI start right after a request means it crashed on it, unless the phone just
-        // booted: a restart (to load a new module, say) is no crash.
-        val booted = android.os.SystemClock.elapsedRealtime() < BOOT_GRACE_MS
-        val crashed = !booted && lastAt > 0L && now - lastAt in 0..CRASH_WINDOW_MS
-        // A System UI start (a new module, say) gives the divider sizes a new chance.
-        val edit = p.edit().putLong(READY_AT, now).remove(LAST_REQUEST_AT).remove(SIZES_HOLD)
+        val crashed = crashedOnStart(started, sinceBoot ?: android.os.SystemClock.elapsedRealtime(), lastAt)
+        // A System UI start (a new module, say) gives the divider sizes a new chance. A request
+        // sent after the start (to the System UI running now) stays for the next start's check.
+        // The split check shows READY_AT as "System UI started", so it keeps the start, not now.
+        val edit = p.edit().putLong(READY_AT, started).remove(SIZES_HOLD)
+        if (lastAt <= started) edit.remove(LAST_REQUEST_AT)
         // Crashed: paused, so a request that brings System UI down can't do it over and over. A
         // clean start (System UI restarted by hand, a new module, the phone rebooted) ends an older
         // pause: the cause may well be fixed (a pause from the night before kept the split drawer's
@@ -135,9 +145,20 @@ object SplitThree {
         else if (now - p.getLong(PAUSED_AT, now) > PAUSE_KEEP_MS) edit.remove(PAUSED_AT).remove(PAUSED_AFTER)
         edit.apply()
         SplitEvents.onSystemUiRestart()
-        waiting.values.forEach { it.complete(false) }
+        // Requests the old System UI took with it fail now rather than at their timeout. A "ready"
+        // that comes later than that was preceded by their timeout already; what waits then was
+        // sent to the System UI running now, and gets its answer.
+        if (now - started < TIMEOUT_MS) waiting.values.forEach { it.complete(false) }
         crashed
     }.getOrDefault(false)
+
+    /**
+     * Whether System UI starting at [startedAt] (the phone up [sinceBoot] ms then) means it crashed
+     * on Folark's request sent at [lastRequestAt] (0: none). Only a start soon *after* a request
+     * counts, and not one right after a boot: a restart (to load a new module, say) is no crash.
+     */
+    internal fun crashedOnStart(startedAt: Long, sinceBoot: Long, lastRequestAt: Long): Boolean =
+        sinceBoot >= BOOT_GRACE_MS && lastRequestAt > 0L && startedAt - lastRequestAt in 0..CRASH_WINDOW_MS
 
     /** System UI's answer to request [request] ([value]: a number it sent back, if any). */
     fun onResult(context: Context, request: String?, outcome: SplitOutcome) {

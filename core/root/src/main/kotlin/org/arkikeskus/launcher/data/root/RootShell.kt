@@ -17,9 +17,9 @@ import org.arkikeskus.launcher.model.catching
  * Two `su` shells are kept open while Folark is using root and commands are written into them, so
  * a command costs a few milliseconds instead of starting `su` again (50–200 ms each): one for quick
  * commands, one for slow jobs, so a 20-second screenshot job never holds up locking the screen. The shell is
- * closed after [IDLE_CLOSE_MS] without commands. Each command runs in its own subshell (so nothing
- * it does can change the next one), with no input, and its output ends at a random marker line
- * carrying its exit code.
+ * closed after [IDLE_CLOSE_MS] without commands. Each command runs in a shell of its own (so
+ * nothing it does can change the next one), with no input, and its output ends at a random marker
+ * line carrying its exit code.
  *
  * Every command is fixed text built inside Folark from numbers and package names it read itself;
  * nothing a person types ever reaches a root shell. Blocking: call off the main thread.
@@ -235,18 +235,24 @@ object RootShell {
             /**
              * The shell text that runs [command] and then prints [marker] with its exit code.
              *
-             * The command runs in a subshell of its own, in the background, with a watchdog that
-             * kills it (and the programs it started) once [timeoutMs] is over: even if this
-             * session lingers, nothing keeps Folark's pipe. Not `timeout <command>`: `timeout`
-             * runs one program, so commands starting with `if`, `for`, `X=…` or `f=$(…)` failed,
-             * and a syntax error took the whole shell down. A killed command ends with a non-zero
-             * code, which reads as any failure.
+             * The command runs as the script of a `sh -c` of its own (quoted, so the session's
+             * shell only ever reads one valid line: commands starting with `if`, `for`, `X=…` or
+             * `f=$(…)` work, and a syntax error fails only that command), under `timeout`, which
+             * kills it a second after Folark itself has given up on it ([exec] throws the session
+             * away then), so nothing keeps Folark's pipe.
+             *
+             * No background jobs in the session's shell. The earlier text ran each command with a
+             * watchdog subshell in the background and killed that subshell afterwards. On the
+             * razr (Magisk's `su`, Android's mksh) a subshell killed while it waited on a program
+             * of its own also ended the session's shell, so every second command failed and the
+             * next got a fresh `su` (found 8 December, when the settings import lost files). It
+             * also cost a `/proc` scan (`pkill`) per command: about 37 ms against 15 ms now.
+             * A killed command ends with a non-zero code, which reads as any failure.
              */
             internal fun wrap(command: String, marker: String, timeoutMs: Long): String {
-                val seconds = ((timeoutMs + 999) / 1000).coerceAtLeast(1)
-                return "( $command\n) </dev/null & __fp=\$!; " +
-                    "( sleep $seconds; pkill -9 -P \$__fp; kill -9 \$__fp ) </dev/null >/dev/null 2>&1 & __fw=\$!; " +
-                    "wait \$__fp; __rc=\$?; pkill -P \$__fw 2>/dev/null; kill \$__fw 2>/dev/null; echo; echo \"$marker:\$__rc\"\n"
+                val seconds = ((timeoutMs + 999) / 1000).coerceAtLeast(1) + 1
+                val quoted = command.replace("'", "'\\''")
+                return "timeout -s KILL $seconds sh -c '$quoted' </dev/null; __rc=\$?; echo; echo \"$marker:\$__rc\"\n"
             }
 
             fun start(): Session? = catching {

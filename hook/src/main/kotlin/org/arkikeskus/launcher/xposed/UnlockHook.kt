@@ -2,15 +2,10 @@ package org.arkikeskus.launcher.xposed
 
 import android.app.ActivityManager
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * The SystemUI half of Folark's Vector module: tells Folark the moment the lock screen starts its
@@ -27,37 +22,36 @@ import org.arkikeskus.launcher.model.catching
  * revealing (so Folark only animates when that is Folark itself). Nothing else.
  */
 internal object UnlockHook {
-    private const val CONTROLLER = "com.android.systemui.keyguard.KeyguardUnlockAnimationController"
     private const val METHOD = "notifyStartSurfaceBehindRemoteAnimation"
 
     @Volatile private var installed = false
 
     // Created on first use (inside a hook), never in a constructor: see RecentsHook.main.
-    private val worker by lazy { Handler(HandlerThread("folark-unlock").apply { start() }.looper) }
+    private val worker by lazy { Generation.thread("folark-unlock") }
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         if (installed) return
-        val controller = catching { XposedHelpers.findClass(CONTROLLER, loader) }.getOrNull()
+        val probe = HookProbe(HookFeature.UNLOCK_SYNC, loader)
+        val controller = probe.cls(SystemUiClass.KEYGUARD_UNLOCK_ANIMATION)
         if (controller == null) {
-            log("no $CONTROLLER in SystemUI; unlock sync stays off")
+            probe.finish()
+            log("no ${SystemUiClass.KEYGUARD_UNLOCK_ANIMATION.shortName} in SystemUI; unlock sync stays off")
             return
         }
-        val hooks = catching {
-            XposedBridge.hookAllMethods(controller, METHOD, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    catching { onExitStart(param) }
-                }
-            })
-        }.getOrNull()
+        probe.hookAll(controller, METHOD, object : HookCallback() {
+            override fun before(param: HookCall) {
+                catching { onExitStart(param) }
+            }
+        })
         installed = true
-        log("unlock sync: hooked ${hooks?.size ?: 0} SystemUI method(s)")
+        log("unlock sync: hooked ${probe.finish().hooked} SystemUI method(s)")
     }
 
-    private fun onExitStart(param: XC_MethodHook.MethodHookParam) {
+    private fun onExitStart(param: HookCall) {
         val at = SystemClock.uptimeMillis()
         // Last argument: SystemUI was asked to show the app behind as the finger lifts the lock
         // screen (a swipe), rather than playing its own canned animation (fingerprint, face, PIN).
-        val bySwipe = param.args?.lastOrNull() as? Boolean ?: false
+        val bySwipe = param.args.lastOrNull() as? Boolean ?: false
         val context = appContext() ?: return
         worker.post {
             catching {
@@ -66,9 +60,7 @@ internal object UnlockHook {
                     putString(SystemUnlock.EXTRA_TOP, topPackage(context))
                     putBoolean(SystemUnlock.EXTRA_SWIPE, bySwipe)
                 }
-                context.contentResolver.call(
-                    Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), SystemUnlock.METHOD_UNLOCK, null, extras,
-                )
+                ToFolark.call(context, SystemUnlock.METHOD_UNLOCK, null, extras)
             }
         }
     }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,16 @@ class LauncherApplication : Application(), SingletonImageLoader.Factory {
                 // The gesture animations, for the gesture thread (Folark as Android's Recents).
                 org.arkikeskus.launcher.quickstep.GestureLook.update(s)
                 SystemBridge.restoreGrants(this@LauncherApplication, appScope)
+            }
+        }
+        // Once after the module moved to libxposed API 102: Vector no longer keeps Folark's small
+        // settings files in its folder, so bring the split history, pair schedules and the like
+        // back from there (root, in the background; only with Settings ▸ Root ▸ Use root on).
+        if (SystemBridge.vectorPrefsImportDue(this)) {
+            appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                if (!innerSettings.first().root.enabled) return@launch
+                catching { SystemBridge.importVectorPrefs(this@LauncherApplication) }
+                    .onFailure { android.util.Log.w("Folark", "one-time settings import failed", it) }
             }
         }
         // The Vector module in the system launcher keeps Folark's answer for Replace Android's

@@ -4,12 +4,15 @@ import android.accessibilityservice.AccessibilityService
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.view.View
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.data.OpenTask
 import org.arkikeskus.launcher.data.OpenTasks
@@ -226,6 +229,42 @@ object SystemBridge {
     suspend fun selectThird(context: Context, position: Int): SystemResult<Unit> =
         module(context) { SplitThree.selectThird(context, position) }
 
+    // ------------------------------------------------------------------ the island's place in System UI (HOOK)
+
+    /**
+     * Whether the module in System UI has offered its island host ([SystemUiIsland]). Reading it
+     * asks the module once when it hasn't (Folark started after System UI).
+     */
+    fun islandHostLinked(context: Context): StateFlow<Boolean> {
+        SystemUiIsland.ask(context)
+        return SystemUiIsland.linked
+    }
+
+    /**
+     * Shows [content] at [bounds] (display pixels) on [displayId] in System UI's island window,
+     * above the lock screen and the shade. [SystemResult.Unavailable] without the module's host:
+     * the caller then uses its own window (accessibility or app overlay).
+     */
+    fun showIslandInSystemUi(context: Context, displayId: Int, bounds: Rect, content: (Context) -> View): SystemResult<Unit> =
+        if (SystemUiIsland.show(context, displayId, bounds, content)) {
+            SystemResult.Done(Unit, Backend.HOOK)
+        } else {
+            SystemResult.Unavailable("the module in System UI has not offered its island host")
+        }
+
+    /** Moves (or resizes) what [showIslandInSystemUi] put on [displayId]. */
+    fun moveIslandInSystemUi(displayId: Int, bounds: Rect) = SystemUiIsland.move(displayId, bounds)
+
+    /** Takes it away again. */
+    fun hideIslandInSystemUi(displayId: Int) = SystemUiIsland.hide(displayId)
+
+    /**
+     * What uses the camera, microphone, location or screen now, and which app, from System UI's
+     * privacy list (only the module can read it there), then each change. System UI is asked only
+     * while this is collected: collect it only while the result is on screen.
+     */
+    fun privacyInUse(context: Context): Flow<SystemResult<List<PrivacyUse>>> = SystemUiIsland.privacy(context)
+
     // ------------------------------------------------------------------ tasks and apps (ROOT)
 
     private const val NO_ROOT = "no root"
@@ -291,6 +330,27 @@ object SystemBridge {
         if (!rootAvailable()) return SystemResult.Unavailable(NO_ROOT)
         val command = if (value == null) "settings delete secure $key" else "settings put secure $key $value"
         return (RootShell.run(command) != null).asResult(Backend.ROOT)
+    }
+
+    /**
+     * Whether [importVectorPrefs] has yet to run, so the app starts no coroutine for it after
+     * that. One file check.
+     */
+    fun vectorPrefsImportDue(context: Context): Boolean = VectorPrefsImport.due(context)
+
+    /**
+     * Once after the module moved to libxposed API 102: brings Folark's own small settings files
+     * back from the folder Vector kept them in ([VectorPrefsImport]). Done(count) when it ran (or
+     * had already run: 0); Unavailable without root, then it is tried again at the next start.
+     * Blocking.
+     */
+    fun importVectorPrefs(context: Context): SystemResult<Int> {
+        if (!VectorPrefsImport.due(context)) return SystemResult.Done(0, Backend.ROOT)
+        if (!rootAvailable()) {
+            android.util.Log.w("Folark", "no root for the one-time settings import; trying again at the next start")
+            return SystemResult.Unavailable(NO_ROOT)
+        }
+        return VectorPrefsImport.run(context) { command -> RootShell.run(command) }.asResult(Backend.ROOT, "root did not answer")
     }
 
     // ------------------------------------------------------------------ System UI tools (ROOT)

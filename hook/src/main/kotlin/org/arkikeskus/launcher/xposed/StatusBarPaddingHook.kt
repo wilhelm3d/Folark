@@ -4,16 +4,11 @@ import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.view.View
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.util.Collections
 import java.util.WeakHashMap
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * Settings ▸ Motorola ▸ Status bar margins: keeps at least some room at the left and right ends of
@@ -27,9 +22,6 @@ import org.arkikeskus.launcher.model.catching
  * whenever Folark says they changed.
  */
 internal object StatusBarPaddingHook {
-    private const val STATUS_BAR = "com.android.systemui.statusbar.phone.PhoneStatusBarView"
-    /** Motorola's own status bar for an outer display, on phones that have one. */
-    private const val MOTO_COVER_BAR = "com.motorola.systemui.cli.statusbar.CliStatusbarLinearLayout"
 
     /** Folark's answer, asked with this method on its provider. */
     const val METHOD = "statusbar_padding"
@@ -38,10 +30,13 @@ internal object StatusBarPaddingHook {
     const val EXTRA_COVER = "cover"
     const val EXTRA_SHADE = "shade"
     const val EXTRA_BESIDE_DOCK = "beside_dock"
-    private const val SHADE_CONTROLLER = "com.android.systemui.shade.NotificationsQSContainerController"
     val CHANGED_URI: Uri = Uri.parse("content://${RecentsHook.STATE_AUTHORITY}/statusbar")
 
     private const val INNER_MIN_DP = 600
+    /** A bar's entry in [bars]: Android's left and right padding, cover or not, ours left and right. */
+    private const val BASE_SIZE = 5
+    private const val HANDOVER_BARS = "statusbar_bars"
+    private const val HANDOVER_SHADE = "statusbar_shade"
 
     @Volatile private var on = false
     @Volatile private var innerDp = 0
@@ -56,33 +51,53 @@ internal object StatusBarPaddingHook {
 
     /** Each status bar view and the side padding Android last gave it (before ours). */
     private val bars = Collections.synchronizedMap(WeakHashMap<View, IntArray>())
-    private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val worker by lazy { Handler(HandlerThread("folark-statusbar").apply { start() }.looper) }
+    private val main by lazy { Generation.mainHandler() }
+    private val worker by lazy { Generation.thread("folark-statusbar") }
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
-        var hooked = 0
-        val bar = catching { XposedHelpers.findClass(STATUS_BAR, loader) }.getOrNull()
+        val probe = HookProbe(HookFeature.STATUS_BAR_PADDING, loader)
+        val bar = probe.cls(SystemUiClass.PHONE_STATUS_BAR_VIEW)
         if (bar != null) {
             // Where Android sets the side padding; on builds without it, after insets and config changes.
             val exact = bar.declaredMethods.any { it.name == "updateSafeInsets" }
             val methods = if (exact) listOf("updateSafeInsets") else listOf("onApplyWindowInsets", "onConfigurationChanged", "onAttachedToWindow")
-            methods.forEach { name ->
-                hooked += catching { XposedBridge.hookAllMethods(bar, name, after { v -> laidOut(v, fresh = exact) }).size }.getOrDefault(0)
-            }
+            // The fallback methods may be declared higher up on some builds: only none at all is missing.
+            val barHooks = methods.sumOf { name -> probe.hookAll(bar, name, after { v -> laidOut(v, fresh = exact) }, optional = true) }
+            if (barHooks == 0) probe.miss("PhoneStatusBarView.updateSafeInsets")
         }
-        val cover = catching { XposedHelpers.findClass(MOTO_COVER_BAR, loader) }.getOrNull()
+        // Motorola's cover-screen bar: only on Motorola's System UI, so not missing elsewhere.
+        val cover = probe.cls(SystemUiClass.MOTO_COVER_STATUS_BAR, optional = true)
         if (cover != null) {
             listOf("onFinishInflate", "onCliDensityOrFontScaleChanged").forEach { name ->
-                hooked += catching { XposedBridge.hookAllMethods(cover, name, after { v -> laidOut(v, fresh = name == "onFinishInflate", cover = true) }).size }.getOrDefault(0)
+                probe.hookAll(cover, name, after { v -> laidOut(v, fresh = name == "onFinishInflate", cover = true) }, optional = name != "onFinishInflate")
             }
         }
-        hooked += installShade(loader)
-        log("status bar margins: hooked $hooked method(s)")
+        installShade(probe)
+        log("status bar margins: hooked ${probe.finish().hooked} method(s)")
+        takeOver()
     }
 
-    private fun after(block: (View) -> Unit) = object : XC_MethodHook() {
-        override fun afterHookedMethod(param: MethodHookParam) {
+    /**
+     * Hands the status bars (with the padding Android gave them, before ours) and the shade's
+     * controller to the next copy of the module ([Generation]); and takes them from the previous
+     * one after a hot reload. Without that, the next copy would take the padding it finds, ours
+     * already, for Android's own, and widen it twice.
+     */
+    private fun takeOver() {
+        Generation.hand(HANDOVER_BARS) { synchronized(bars) { HashMap(bars) } }
+        Generation.hand(HANDOVER_SHADE) { shadeController?.get() }
+        (Generation.take(HANDOVER_SHADE))?.let { shadeController = java.lang.ref.WeakReference(it) }
+        val handed = Generation.take(HANDOVER_BARS) as? Map<*, *> ?: return
+        for ((view, base) in handed) {
+            if (view is View && base is IntArray && base.size == BASE_SIZE) bars[view] = base
+        }
+        // Folark's amounts and its change notice again, for this copy.
+        synchronized(bars) { bars.keys.firstOrNull() }?.let { ask(it.context) }
+    }
+
+    private fun after(block: (View) -> Unit) = object : HookCallback() {
+        override fun after(param: HookCall) {
             val v = param.thisObject as? View ?: return
             catching { block(v) }.onFailure { log("status bar margins failed: $it") }
         }
@@ -124,7 +139,7 @@ internal object StatusBarPaddingHook {
         worker.post {
             fetch(app)
             catching {
-                app.contentResolver.registerContentObserver(CHANGED_URI, false, object : ContentObserver(worker) {
+                Generation.observe(app, CHANGED_URI, object : ContentObserver(worker) {
                     override fun onChange(selfChange: Boolean) = fetch(app)
                 })
             }.onFailure { log("status bar margins: can't watch Folark ($it)") }
@@ -133,7 +148,7 @@ internal object StatusBarPaddingHook {
 
     private fun fetch(context: Context) {
         val answer: Bundle = catching {
-            context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), METHOD, null, null)
+            ToFolark.call(context, METHOD)
         }.getOrNull() ?: return
         on = answer.getBoolean(EXTRA_ON, false)
         innerDp = answer.getInt(EXTRA_INNER, 0)
@@ -153,18 +168,16 @@ internal object StatusBarPaddingHook {
      * bottom room of the shade's container in `updateBottomSpacing` (insets, the taskbar); this
      * runs right after it and only ever adds room, never takes any away.
      */
-    private fun installShade(loader: ClassLoader): Int {
-        val controller = catching { XposedHelpers.findClass(SHADE_CONTROLLER, loader) }.getOrNull() ?: return 0
-        return catching {
-            XposedBridge.hookAllMethods(controller, "updateBottomSpacing", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    catching {
-                        shadeController = java.lang.ref.WeakReference(param.thisObject)
-                        shade(param.thisObject)
-                    }.onFailure { log("shade height failed: $it") }
-                }
-            }).size
-        }.getOrDefault(0)
+    private fun installShade(probe: HookProbe) {
+        val controller = probe.cls(SystemUiClass.SHADE_CONTAINER_CONTROLLER) ?: return
+        probe.hookAll(controller, "updateBottomSpacing", object : HookCallback() {
+            override fun after(param: HookCall) {
+                catching {
+                    shadeController = java.lang.ref.WeakReference(param.thisObject)
+                    shade(param.thisObject)
+                }.onFailure { log("shade height failed: $it") }
+            }
+        })
     }
 
     private fun shade(controller: Any) {

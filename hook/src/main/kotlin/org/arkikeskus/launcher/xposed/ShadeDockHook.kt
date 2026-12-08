@@ -6,23 +6,17 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import org.arkikeskus.launcher.data.ShadeDock
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * Settings ▸ Quick settings buttons beside the dock: while the shade is open on the inner screen,
@@ -38,11 +32,6 @@ import org.arkikeskus.launcher.model.catching
  * puts them.
  */
 internal object ShadeDockHook {
-    private const val FOOTER = "com.android.systemui.qs.footer.ui.compose.FooterActionsKt"
-    private const val BUTTON_MODEL = "com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel"
-    private const val TEXT_MODEL = "com.android.systemui.qs.footer.ui.viewmodel.FooterTextButtonViewModel"
-    private const val CONTAINER = "com.android.systemui.shade.NotificationsQuickSettingsContainer"
-    private const val NSSL = "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout"
 
     private const val GAP_DP = 16
     private const val SIDE_DP = 12
@@ -53,6 +42,7 @@ internal object ShadeDockHook {
     private const val RETRY_MS = 250L
     private const val MAX_TRIES = 10
     private val BAR_COLOR = 0xF0202426.toInt()
+    private const val HANDOVER_CONTAINER = "shade_container"
 
     private var log: (String) -> Unit = {}
     private var compose: ComposeBits? = null
@@ -70,55 +60,84 @@ internal object ShadeDockHook {
     private var barView: WeakReference<BarView>? = null
     private var appContext: Context? = null
 
-    private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val worker by lazy { Handler(HandlerThread("folark-shade-dock").apply { start() }.looper) }
+    /** The shade's container the bar sits behind (what a new copy of the module needs after a hot reload). */
+    private var container: WeakReference<View>? = null
+
+    private val main by lazy { Generation.mainHandler() }
+    private val worker by lazy { Generation.thread("folark-shade-dock") }
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
-        val bits = catching { ComposeBits(loader) }.onFailure { log("shade beside dock: Compose differs ($it), off") }.getOrNull() ?: return
+        val probe = HookProbe(HookFeature.SHADE_DOCK, loader)
+        val bits = catching { ComposeBits(loader) }.onFailure {
+            probe.miss("Compose runtime ($it)")
+            probe.finish()
+            log("shade beside dock: Compose differs ($it), off")
+        }.getOrNull() ?: return
         compose = bits
-        val footer = catching { XposedHelpers.findClass(FOOTER, loader) }.getOrNull() ?: return log("shade beside dock: no footer, off")
-        var hooked = 0
+        val footer = probe.cls(SystemUiClass.QS_FOOTER_ACTIONS) ?: run {
+            probe.finish()
+            return log("shade beside dock: no footer, off")
+        }
         // Only the button that takes its view model (the others are its insides or rare extras), and
         // the "N apps are active" pill, which would sit under the bar: it moves up, above it.
-        for ((name, model, pill) in listOf(Triple("IconButton", BUTTON_MODEL, false), Triple("AnimatedFooterTextButton", TEXT_MODEL, true))) {
-            val m = footer.declaredMethods.firstOrNull { it.name == name && it.parameterTypes.firstOrNull()?.name == model } ?: continue
-            val at = m.parameterTypes.indexOfFirst { it == bits.modifier }
-            if (at < 0) continue
-            hooked += catching {
-                XposedBridge.hookAllMethods(footer, name, object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val args = param.args ?: return
-                        if (args.size != m.parameterCount || args.getOrNull(0)?.javaClass?.let { bits.isModel(model, it) } != true) return
-                        val modifier = args.getOrNull(at) ?: return
-                        catching { args[at] = bits.wrap(modifier, System.identityHashCode(args[0]), pill) }
-                            .onFailure { log("shade beside dock: can't move a button ($it)") }
-                    }
-                }).size
-            }.getOrDefault(0)
+        for ((name, model, pill) in listOf(Triple("IconButton", SystemUiClass.QS_FOOTER_BUTTON_MODEL, false), Triple("AnimatedFooterTextButton", SystemUiClass.QS_FOOTER_TEXT_MODEL, true))) {
+            val m = footer.declaredMethods.firstOrNull { it.name == name && model.matches(it.parameterTypes.firstOrNull()?.name) }
+            val at = m?.parameterTypes?.indexOfFirst { it == bits.modifier } ?: -1
+            if (m == null || at < 0) {
+                probe.miss("${footer.simpleName}.$name")
+                continue
+            }
+            // Read once here: parameterTypes copies its array on every call, and the hook runs on recompositions.
+            val modelName = m.parameterTypes[0].name
+            probe.hookAll(footer, name, object : HookCallback() {
+                override fun before(param: HookCall) {
+                    val args = param.args
+                    if (args.size != m.parameterCount || args.getOrNull(0)?.javaClass?.let { bits.isModel(modelName, it) } != true) return
+                    val modifier = args.getOrNull(at) ?: return
+                    catching { args[at] = bits.wrap(modifier, System.identityHashCode(args[0]), pill) }
+                        .onFailure { log("shade beside dock: can't move a button ($it)") }
+                }
+            })
         }
-        catching { XposedHelpers.findClass(CONTAINER, loader) }.getOrNull()?.let { container ->
-            hooked += catching {
-                XposedBridge.hookAllMethods(container, "onFinishInflate", after { p ->
-                    val v = p.thisObject as? View ?: return@after
-                    v.post { catching { attachBar(v) } }
-                }).size
-            }.getOrDefault(0)
+        probe.cls(SystemUiClass.SHADE_CONTAINER)?.let { container ->
+            probe.hookAll(container, "onFinishInflate", after { p ->
+                val v = p.thisObject as? View ?: return@after
+                v.post { catching { attachBar(v) } }
+            })
         }
-        catching { XposedHelpers.findClass(NSSL, loader) }.getOrNull()?.let { nssl ->
-            hooked += catching {
-                XposedBridge.hookAllMethods(nssl, "setIsExpanded", after { p ->
-                    val v = p.thisObject as? View ?: return@after
-                    if (v.javaClass.name != NSSL) return@after
-                    shadeChanged(v.context, p.args?.getOrNull(0) == true)
-                }).size
-            }.getOrDefault(0)
+        probe.cls(SystemUiClass.NOTIFICATION_STACK)?.let { nssl ->
+            probe.hookAll(nssl, "setIsExpanded", after { p ->
+                val v = p.thisObject as? View ?: return@after
+                if (!SystemUiClass.NOTIFICATION_STACK.matches(v.javaClass.name)) return@after
+                shadeChanged(v.context, p.args.getOrNull(0) == true)
+            })
         }
-        log("shade beside dock: hooked $hooked method(s)")
+        log("shade beside dock: hooked ${probe.finish().hooked} method(s)")
+        takeOver()
     }
 
-    private fun after(block: (XC_MethodHook.MethodHookParam) -> Unit) = object : XC_MethodHook() {
-        override fun afterHookedMethod(param: MethodHookParam) {
+    /**
+     * Across a hot reload ([Generation]). The old copy puts the buttons back where Android has them,
+     * takes its bar out, and asks Folark to put its dock back if it had moved it; it hands the
+     * shade's container to the new copy, which puts its own bar there (the container is inflated
+     * only once). The buttons take this copy's move from the next time System UI composes them.
+     */
+    private fun takeOver() {
+        Generation.hand(HANDOVER_CONTAINER) { container?.get() }
+        Generation.onStop {
+            plan = null
+            compose?.bump()
+            barView?.get()?.let { bar -> bar.post { catching { (bar.parent as? ViewGroup)?.removeView(bar) } } }
+            // Directly: this copy's worker thread is ending.
+            val context = appContext
+            if (askedOpen && context != null) tellFolark(context, false, 0, 0)
+        }
+        (Generation.take(HANDOVER_CONTAINER) as? View)?.let { v -> v.post { catching { attachBar(v) } } }
+    }
+
+    private fun after(block: (HookCall) -> Unit) = object : HookCallback() {
+        override fun after(param: HookCall) {
             catching { block(param) }.onFailure { log("shade beside dock failed: $it") }
         }
     }
@@ -186,17 +205,7 @@ internal object ShadeDockHook {
     private fun ask(open: Boolean, footerWidth: Int, gap: Int, failed: (() -> Unit)? = null, then: ((IntArray) -> Unit)? = null) {
         val context = appContext ?: return
         worker.post {
-            val answer = catching {
-                context.contentResolver.call(
-                    Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), ShadeDock.METHOD, null,
-                    Bundle().apply {
-                        putBoolean(ShadeDock.EXTRA_OPEN, open)
-                        putInt(ShadeDock.EXTRA_FOOTER_WIDTH, footerWidth)
-                        putInt(ShadeDock.EXTRA_GAP, gap)
-                    },
-                )
-            }.getOrNull()
-            val dock = answer?.getIntArray(ShadeDock.EXTRA_DOCK)
+            val dock = tellFolark(context, open, footerWidth, gap)
             if (dock == null) {
                 if (failed != null) main.post { catching { failed() } }
                 return@post
@@ -204,6 +213,18 @@ internal object ShadeDockHook {
             if (then != null) main.post { catching { then(dock) } }
         }
     }
+
+    /** Tells Folark the shade [open]s or closes and asks where its dock is (blocking; null when Folark didn't answer). */
+    private fun tellFolark(context: Context, open: Boolean, footerWidth: Int, gap: Int): IntArray? = catching {
+        ToFolark.call(
+            context, ShadeDock.METHOD, null,
+            Bundle().apply {
+                putBoolean(ShadeDock.EXTRA_OPEN, open)
+                putInt(ShadeDock.EXTRA_FOOTER_WIDTH, footerWidth)
+                putInt(ShadeDock.EXTRA_GAP, gap)
+            },
+        )
+    }.getOrNull()?.getIntArray(ShadeDock.EXTRA_DOCK)
 
     private fun setPlan(next: Plan?) {
         plan = next
@@ -249,6 +270,7 @@ internal object ShadeDockHook {
 
     private fun attachBar(container: View) {
         val parent = container.parent as? ViewGroup ?: return
+        this.container = WeakReference(container)
         if (barView?.get()?.parent === parent) return
         val bar = BarView(container.context).apply { alpha = if (plan != null) 1f else 0f }
         parent.addView(bar, parent.indexOfChild(container).coerceAtLeast(0), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

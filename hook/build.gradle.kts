@@ -15,12 +15,21 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:model"))
+    // Platform: which Android System UI runs on, for the self-test report (no Build.VERSION here).
+    implementation(project(":core:device"))
 
     // The Xposed API is compile-only on purpose: a project() or implementation dependency leaked
     // the stub classes into classes.dex once (see settings.gradle.kts), and at runtime the module
     // host provides the real de.robv.android.xposed classes.
     compileOnly(files("$rootDir/app/libs/xposed-api-stub.jar"))
+    // libxposed API 102 (FolarkModule, ModernBackend), vendored because upstream publishing
+    // stopped; Apache 2.0, see libs/libxposed-api-LICENSE.txt. Compile-only for the same reason as
+    // the stub: Vector provides these classes and refuses a module that bundles its own copy.
+    compileOnly(files("libs/libxposed-api-102.0.0.jar"))
 
+    // The tests name FolarkModule (the class META-INF/xposed/java_init.list must list), which
+    // needs its API superclass on the test classpath.
+    testImplementation(files("libs/libxposed-api-102.0.0.jar"))
     testImplementation(libs.junit)
     testImplementation(libs.google.truth)
 }

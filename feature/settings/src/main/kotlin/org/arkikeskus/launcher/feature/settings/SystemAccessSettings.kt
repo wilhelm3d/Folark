@@ -2,6 +2,7 @@ package org.arkikeskus.launcher.feature.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -18,13 +19,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.arkikeskus.launcher.system.Backend
 import org.arkikeskus.launcher.system.BackendState
+import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
+import org.arkikeskus.launcher.system.PrivacyKind
+import org.arkikeskus.launcher.system.PrivacyUse
 import org.arkikeskus.launcher.system.SystemAccess
 import org.arkikeskus.launcher.system.SystemBridge
+import org.arkikeskus.launcher.system.SystemResult
+import org.arkikeskus.launcher.system.ok
 import java.text.DateFormat
 import java.util.Date
 
@@ -69,12 +79,41 @@ internal fun SystemAccessRow() {
                 }
                 lines += stringResource(R.string.settings_support_access_row, if (row.state == BackendState.READY) "✓" else "✗", name, state)
             }
+            // Which module features System UI's last start turned off, and what each one missed.
+            for (check in now.selfTest?.broken.orEmpty()) {
+                val missing = check.missing.joinToString().ifEmpty { stringResource(R.string.settings_support_access_nothing_hooked) }
+                lines += stringResource(R.string.settings_support_access_feature_off, stringResource(featureName(check.feature)), missing)
+            }
             lines.joinToString("\n")
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 2.dp),
     )
+    // The island's place in System UI (WP3): only with the module there, else there is nothing to test.
+    if (now != null && now[Backend.HOOK].state != BackendState.MISSING) {
+        val label = stringResource(R.string.settings_support_access_island_label)
+        ExpressiveRowDivider()
+        ExpressiveActionItem(
+            title = stringResource(R.string.settings_support_access_island_test),
+            description = stringResource(R.string.settings_support_access_island_test_desc),
+            onClick = {
+                scope.launch {
+                    // Folark may have started after System UI: the module offers its host when asked.
+                    val linked = withTimeoutOrNull(ISLAND_LINK_WAIT_MS) {
+                        SystemBridge.islandHostLinked(context.applicationContext).first { it }
+                    } ?: false
+                    val shown = linked && showTestIsland(context, label).ok
+                    Toast.makeText(
+                        context,
+                        if (shown) R.string.settings_support_access_island_shown else R.string.settings_support_access_island_unavailable,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+        )
+        PrivacyInUseLine()
+    }
     // Fix only what Folark can fix itself: the grants (root gives them; without root, the adb line).
     val missingGrants = now != null && (now[Backend.DUMP].state != BackendState.READY || now[Backend.ACCESSIBILITY].state == BackendState.MISSING)
     if (missingGrants) {
@@ -103,6 +142,60 @@ internal fun SystemAccessRow() {
     }
 }
 
+/**
+ * What System UI's privacy chip shows now (camera, microphone, location, screen sharing, and which
+ * app), as the island will get it from the module. It lets the user check the module's privacy tap
+ * by opening the camera. Read only while the page is on screen (lifecycle-aware): System UI is
+ * asked only while something collects it.
+ */
+@Composable
+private fun PrivacyInUseLine() {
+    val context = LocalContext.current
+    val uses = remember(context) { SystemBridge.privacyInUse(context.applicationContext) }
+    val result by uses.collectAsStateWithLifecycle(initialValue = null)
+    val text = remember(result) { privacyText(context, result) }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
+
+/** The privacy line's text for [result] (null: no answer yet), with each app's name. */
+private fun privacyText(context: Context, result: SystemResult<List<PrivacyUse>>?): String = when (result) {
+    null -> context.getString(R.string.settings_support_access_privacy_reading)
+    is SystemResult.Done -> if (result.value.isEmpty()) {
+        context.getString(R.string.settings_support_access_privacy_none)
+    } else {
+        val lines = result.value.joinToString("\n") { use ->
+            context.getString(
+                if (use.paused) R.string.settings_support_access_privacy_use_ended else R.string.settings_support_access_privacy_use,
+                context.getString(privacyKindName(use.kind)),
+                appLabel(context, use.packageName),
+            )
+        }
+        context.getString(R.string.settings_support_access_privacy_in_use, lines)
+    }
+    is SystemResult.Unavailable -> context.getString(R.string.settings_support_access_privacy_off, result.reason)
+    is SystemResult.Refused -> context.getString(R.string.settings_support_access_privacy_off, result.reason.orEmpty())
+    is SystemResult.TimedOut -> context.getString(R.string.settings_support_access_privacy_off, result.via.name)
+}
+
+/** The app's name as the launcher shows it, or its package when it can't be read. */
+private fun appLabel(context: Context, packageName: String): String = catching {
+    val pm = context.packageManager
+    pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+}.getOrDefault(packageName)
+
+/** The name of a privacy [kind] as the page shows it. */
+private fun privacyKindName(kind: PrivacyKind): Int = when (kind) {
+    PrivacyKind.CAMERA -> R.string.settings_support_access_privacy_camera
+    PrivacyKind.MICROPHONE -> R.string.settings_support_access_privacy_microphone
+    PrivacyKind.LOCATION -> R.string.settings_support_access_privacy_location
+    PrivacyKind.SCREEN_SHARE -> R.string.settings_support_access_privacy_screen
+}
+
 /** The name of [backend] as the page shows it. */
 private fun backendName(backend: Backend): Int = when (backend) {
     Backend.HOOK -> R.string.settings_support_access_hook
@@ -113,6 +206,21 @@ private fun backendName(backend: Backend): Int = when (backend) {
 
 /** What "partly" means for [backend]. */
 private fun partlyText(backend: Backend): Int = when (backend) {
+    Backend.HOOK -> R.string.settings_support_access_partly_hook
     Backend.ACCESSIBILITY -> R.string.settings_support_access_partly_accessibility
     else -> R.string.settings_support_access_partly_dump
 }
+
+/** The name of a module [feature] as the page shows it (the same words as its own setting). */
+private fun featureName(feature: HookFeature): Int = when (feature) {
+    HookFeature.UNLOCK_SYNC -> R.string.settings_support_access_feature_unlock
+    HookFeature.SPLIT_THREE -> R.string.settings_support_access_feature_split
+    HookFeature.STATUS_BAR_PADDING -> R.string.settings_support_access_feature_status_bar
+    HookFeature.DIVIDER_STOPS -> R.string.settings_support_access_feature_divider
+    HookFeature.HEADS_UP_SIDE -> R.string.settings_support_access_feature_heads_up
+    HookFeature.SHADE_DOCK -> R.string.settings_support_access_feature_shade_dock
+    HookFeature.PRIVACY -> R.string.settings_support_access_feature_privacy
+}
+
+/** How long the island test waits for the module in System UI to offer its host after Folark asks. */
+private const val ISLAND_LINK_WAIT_MS = 2_000L

@@ -5,11 +5,9 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Rect
 import android.view.View
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import java.lang.ref.WeakReference
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 
 /**
  * Settings ▸ Split screen ▸ Notifications on the other side: in a side-by-side split on the inner
@@ -18,20 +16,19 @@ import org.arkikeskus.launcher.model.catching
  *
  * On a wide screen System UI already uses its split shade: notifications live in the right half,
  * so a pop-up always lands there. When the app in focus is the right one, this moves the whole
- * notification list ([NSSL]) over the left pane while only the pop-up shows, and back the moment
+ * notification list (NotificationStackScrollLayout) over the left pane while only the pop-up shows, and back the moment
  * the shade opens or the pop-up has gone. Android reads where the pop-up may be touched from the
  * row's place on screen (`HeadsUpManagerImpl.getTouchableRegion`: getLocationOnScreen), so taps
  * follow it. Nothing in System UI moves the list sideways itself; this only ever undoes its own
  * offset.
  */
 internal object HeadsUpSideHook {
-    private const val HEADS_UP = "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl"
-    private const val NSSL = "com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout"
 
     private const val INNER_MIN_DP = 600
     /** Gone pop-ups slide out for a moment; the list stays put until then. */
     private const val SETTLE_MS = 700L
     private const val BACK_MS = 160L
+    private const val HANDOVER_LIST = "headsup_list"
 
     private var log: (String) -> Unit = {}
     private var list: WeakReference<View>? = null
@@ -42,38 +39,48 @@ internal object HeadsUpSideHook {
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
-        val heads = catching { XposedHelpers.findClass(HEADS_UP, loader) }.getOrNull()
-        val nssl = catching { XposedHelpers.findClass(NSSL, loader) }.getOrNull()
-        if (heads == null || nssl == null) return log("pop-ups on the other side: System UI differs, off")
-        var hooked = 0
-        hooked += catching {
-            XposedBridge.hookAllMethods(nssl, "onFinishInflate", after { p -> keep(p.thisObject) }).size
-        }.getOrDefault(0)
-        hooked += catching {
-            XposedBridge.hookAllMethods(heads, "setEntryPinned", after { p ->
-                pinnedChanged(Reflect.get(p.thisObject, "mHasPinnedNotification") as? Boolean ?: return@after)
-            }).size
-        }.getOrDefault(0)
-        // The shade opening (also a pop-up pulled down): the list goes home at once.
-        hooked += catching {
-            XposedBridge.hookAllMethods(nssl, "setIsExpanded", after { p ->
-                keep(p.thisObject)
-                if (p.args?.getOrNull(0) == true) reset(animated = true)
-            }).size
-        }.getOrDefault(0)
-        // The last pop-up finished sliding away.
-        nssl.declaredMethods.map { it.name }.filter { it.startsWith("setHeadsUpAnimatingAway") }.distinct().forEach { name ->
-            hooked += catching {
-                XposedBridge.hookAllMethods(nssl, name, after { p ->
-                    if (p.args?.getOrNull(0) == false && !pinned) reset(animated = false)
-                }).size
-            }.getOrDefault(0)
+        val probe = HookProbe(HookFeature.HEADS_UP_SIDE, loader)
+        val heads = probe.cls(SystemUiClass.HEADS_UP_MANAGER)
+        val nssl = probe.cls(SystemUiClass.NOTIFICATION_STACK)
+        if (heads == null || nssl == null) {
+            probe.finish()
+            return log("pop-ups on the other side: System UI differs, off")
         }
-        log("pop-ups on the other side: hooked $hooked method(s)")
+        // Optional: the razr's list doesn't override it, so nothing is hooked there. setIsExpanded
+        // below finds the list too, from the first time the shade moves after a System UI start.
+        probe.hookAll(nssl, "onFinishInflate", after { p -> keep(p.thisObject) }, optional = true)
+        probe.hookAll(heads, "setEntryPinned", after { p ->
+            pinnedChanged(Reflect.get(p.thisObject, "mHasPinnedNotification") as? Boolean ?: return@after)
+        })
+        // The shade opening (also a pop-up pulled down): the list goes home at once.
+        probe.hookAll(nssl, "setIsExpanded", after { p ->
+            keep(p.thisObject)
+            if (p.args.getOrNull(0) == true) reset(animated = true)
+        })
+        // The last pop-up finished sliding away. Optional for the self-test: without it the list
+        // still goes home when the shade opens or the next pop-up comes (the razr hooks none here).
+        nssl.declaredMethods.map { it.name }.filter { it.startsWith("setHeadsUpAnimatingAway") }.distinct().forEach { name ->
+            probe.hookAll(nssl, name, after { p ->
+                if (p.args.getOrNull(0) == false && !pinned) reset(animated = false)
+            }, optional = true)
+        }
+        log("pop-ups on the other side: hooked ${probe.finish().hooked} method(s)")
+        takeOver()
     }
 
-    private fun after(block: (XC_MethodHook.MethodHookParam) -> Unit) = object : XC_MethodHook() {
-        override fun afterHookedMethod(param: MethodHookParam) {
+    /**
+     * Across a hot reload ([Generation]): the old copy puts the list back where it was (only if it
+     * is still where that copy moved it) and hands the list to the new copy, which would otherwise
+     * only find it the next time the shade moves.
+     */
+    private fun takeOver() {
+        Generation.hand(HANDOVER_LIST) { list?.get() }
+        Generation.onStop { list?.get()?.let { v -> v.post { catching { reset(animated = false) } } } }
+        (Generation.take(HANDOVER_LIST) as? View)?.let { keep(it) }
+    }
+
+    private fun after(block: (HookCall) -> Unit) = object : HookCallback() {
+        override fun after(param: HookCall) {
             catching { block(param) }.onFailure { log("pop-ups on the other side failed: $it") }
         }
     }
@@ -81,7 +88,7 @@ internal object HeadsUpSideHook {
     /** Only System UI's own list for the main screen (Motorola's cover screen has its own class). */
     private fun keep(view: Any?) {
         val v = view as? View ?: return
-        if (v.javaClass.name != NSSL) return
+        if (!SystemUiClass.NOTIFICATION_STACK.matches(v.javaClass.name)) return
         if (list?.get() !== v) list = WeakReference(v)
         DividerStopsHook.ask()
     }

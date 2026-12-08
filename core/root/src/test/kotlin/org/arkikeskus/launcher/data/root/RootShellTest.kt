@@ -83,6 +83,22 @@ class RootShellTest {
         assertThat(RootShell.run(script)).isEqualTo("user=7\n")
     }
 
+    // On the razr every second command failed (the session's shell ended after killing its
+    // watchdog subshell): a run of commands must each answer from the same session.
+    @Test fun `many commands in a row each answer`() {
+        for (i in 1..20) assertThat(RootShell.run("echo n$i")).isEqualTo("n$i\n")
+    }
+
+    @Test fun `quotes in a command come through as written`() {
+        assertThat(RootShell.run("printf '%s|' 'a b' \"it's\" '\$HOME'")).isEqualTo("a b|it's|\$HOME|")
+    }
+
+    @Test fun `a syntax error fails only that command`() {
+        assertThat(RootShell.run("if then")).isNull()
+        assertThat(RootShell.run("echo 'unclosed")).isNull()
+        assertThat(RootShell.run("echo ok")).isEqualTo("ok\n")
+    }
+
     @Test fun `switched off it never starts a shell`() {
         RootShell.enabled = false
         assertThat(RootShell.run("echo hi")).isNull()

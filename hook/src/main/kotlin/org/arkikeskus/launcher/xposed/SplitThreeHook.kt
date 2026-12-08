@@ -5,14 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.animation.PathInterpolator
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
 import org.arkikeskus.launcher.data.SplitEvents
 import org.arkikeskus.launcher.data.SplitThree
 import java.lang.reflect.Field
@@ -20,6 +16,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import org.arkikeskus.launcher.model.catching
+import org.arkikeskus.launcher.system.HookFeature
 import org.arkikeskus.launcher.xposed.DividerSnaps.activeStages
 import org.arkikeskus.launcher.xposed.DividerSnaps.querySnap
 import org.arkikeskus.launcher.xposed.DividerSnaps.snapFractions
@@ -66,7 +63,6 @@ import org.arkikeskus.launcher.xposed.ToFolark.send
  * "no" and Folark uses the old way.
  */
 internal object SplitThreeHook {
-    private const val CONTROLLER = "com.android.wm.shell.splitscreen.SplitScreenController"
     private const val FOLARK = "org.arkikeskus.launcher"
 
     /** WM Shell's split positions (SplitScreenConstants): the new app goes on the right / bottom. */
@@ -88,7 +84,6 @@ internal object SplitThreeHook {
     internal const val SNAP_MS = 350
 
     /** Motorola's split states (SplitState): three apps even, its carousel both ways, immersive. */
-    private const val SNAP_ALGORITHM = "com.android.wm.shell.common.split.DividerSnapAlgorithm"
     private const val STATE_THREE_EVEN = 5
     private const val STATE_CAROUSEL_RIGHT = 6
     private const val STATE_CAROUSEL_LEFT = 7
@@ -100,11 +95,11 @@ internal object SplitThreeHook {
     /** When the split state is logged after a third app was sent. */
     private const val THIRD_CHECK_MS = 1_500L
 
-    private const val STAGE_COORDINATOR = "com.android.wm.shell.splitscreen.StageCoordinator"
     /** Whether Folark's listener stepped out for the setSideStagePosition running on this thread. */
     private val stepOut = ThreadLocal.withInitial { false }
 
     private const val LISTENER = "com.android.wm.shell.splitscreen.SplitScreen\$SplitScreenListener"
+    private const val HANDOVER_CONTROLLER = "split_controller"
 
     @Volatile private var controller: Any? = null
     @Volatile private var listening = false
@@ -121,23 +116,48 @@ internal object SplitThreeHook {
         // Reset the outbox so a hook reload doesn't leave stale executor threads alive.
         ToFolark.reset()
         this.loader = loader
-        val cls = catching { XposedHelpers.findClass(CONTROLLER, loader) }.getOrNull()
+        val probe = HookProbe(HookFeature.SPLIT_THREE, loader)
+        val cls = probe.cls(SystemUiClass.SPLIT_SCREEN_CONTROLLER)
         if (cls == null) {
-            log("no $CONTROLLER in SystemUI; split hook stays off")
+            probe.finish()
+            log("no ${SystemUiClass.SPLIT_SCREEN_CONTROLLER.shortName} in SystemUI; split hook stays off")
             return
         }
-        val capture = object : XC_MethodHook() {
-            override fun afterHookedMethod(param: MethodHookParam) {
+        val capture = object : HookCallback() {
+            override fun after(param: HookCall) {
                 catching { keep(param.thisObject) }
             }
         }
-        val hooked = catching {
-            XposedBridge.hookAllMethods(cls, "onInit", capture).size +
-                XposedBridge.hookAllMethods(cls, "isSplitScreenVisible", capture).size
-        }.getOrDefault(0)
+        val hooked = probe.hookAll(cls, "onInit", capture) + probe.hookAll(cls, "isSplitScreenVisible", capture)
         log("split hook: hooked $hooked SystemUI method(s)")
-        hookThreeEven(loader)
-        guardSideStagePosition(loader)
+        hookThreeEven(probe)
+        guardSideStagePosition(probe)
+        probe.finish()
+        // Across a hot reload ([Generation]): the old copy stops listening and hands over the
+        // controller it caught at System UI's start (onInit doesn't run again); this copy listens
+        // with its own receiver and split listener from here on.
+        Generation.hand(HANDOVER_CONTROLLER) { controller }
+        Generation.onStop { stopListening() }
+        Generation.take(HANDOVER_CONTROLLER)?.takeIf { cls.isInstance(it) }?.let { keep(it) }
+    }
+
+    /**
+     * The old copy's end ([Generation.retire]): its receiver goes, and its split listener leaves
+     * WM Shell's list (on WM Shell's thread, where that list is used).
+     */
+    private fun stopListening() {
+        if (!listening) return
+        listening = false
+        appContext?.let { context -> catching { context.unregisterReceiver(receiver) } }
+        val c = controller ?: return
+        val listener = splitListener ?: return
+        mainExecutor(c)?.execute {
+            catching {
+                val stage = field(c, "mStageCoordinator") ?: return@catching
+                @Suppress("UNCHECKED_CAST")
+                (field(stage, "mListeners") as? MutableList<Any>)?.removeAll { it === listener }
+            }
+        }
     }
 
     /**
@@ -148,11 +168,10 @@ internal object SplitThreeHook {
      * every swap (tapping the app peeking in) and some split starts. Folark's listener steps out of
      * the list while that method runs and back in after (it needs nothing from that call).
      */
-    private fun guardSideStagePosition(loader: ClassLoader) {
-        val cls = catching { XposedHelpers.findClass(STAGE_COORDINATOR, loader) }.getOrNull() ?: return
-        val hooked = catching {
-            XposedBridge.hookAllMethods(cls, "setSideStagePosition", object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
+    private fun guardSideStagePosition(probe: HookProbe) {
+        val cls = probe.cls(SystemUiClass.STAGE_COORDINATOR) ?: return
+        val hooked = probe.hookAll(cls, "setSideStagePosition", object : HookCallback() {
+                override fun before(param: HookCall) {
                     stepOut.set(false)
                     val listener = splitListener ?: return
                     catching {
@@ -162,7 +181,7 @@ internal object SplitThreeHook {
                     }
                 }
 
-                override fun afterHookedMethod(param: MethodHookParam) {
+                override fun after(param: HookCall) {
                     if (stepOut.get() != true) return
                     stepOut.set(false)
                     val listener = splitListener ?: return
@@ -172,8 +191,7 @@ internal object SplitThreeHook {
                         if (listeners.none { it === listener }) listeners.add(listener)
                     }
                 }
-            }).size
-        }.getOrDefault(0)
+            })
         log("split hook: side-stage guard ${if (hooked > 0) "on" else "not found"}")
     }
 
@@ -185,11 +203,10 @@ internal object SplitThreeHook {
      * now answers 5, so the even layout Motorola already has is used, and kept on rotation (the
      * dividers are put back at state 5's stops). Anywhere else nothing changes.
      */
-    private fun hookThreeEven(loader: ClassLoader) {
-        val cls = catching { XposedHelpers.findClass(SNAP_ALGORITHM, loader) }.getOrNull() ?: return
-        val hooked = catching {
-            XposedBridge.hookAllMethods(cls, "calculateNearestSplitSnapPosition", object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
+    private fun hookThreeEven(probe: HookProbe) {
+        val cls = probe.cls(SystemUiClass.DIVIDER_SNAP_ALGORITHM) ?: return
+        val hooked = probe.hookAll(cls, "calculateNearestSplitSnapPosition", object : HookCallback() {
+                override fun after(param: HookCall) {
                     catching {
                         val result = param.result as? Int ?: return
                         if (result != STATE_CAROUSEL_LEFT && result != STATE_CAROUSEL_RIGHT && result != STATE_IMMERSIVE_3) return
@@ -198,8 +215,7 @@ internal object SplitThreeHook {
                         if (atThreeEven(param.thisObject, minOf(p0, p1), maxOf(p0, p1))) param.result = STATE_THREE_EVEN
                     }
                 }
-            }).size
-        }.getOrDefault(0)
+            })
         log("split hook: three even ${if (hooked > 0) "on" else "not found"}")
     }
 
@@ -249,34 +265,60 @@ internal object SplitThreeHook {
         }
         log("split hook: ready (SplitScreenController captured)")
         appContext = context
-        // "Ready" first, then the listener's state: Folark resets what it knows on "ready".
-        ToFolark.outbox.execute {
-            catching {
-                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), SplitThree.METHOD_READY, null, null)
-            }
-        }
+        // "Ready" first, then the listener's state: Folark resets what it knows on "ready". Right
+        // after a boot neither reaches Folark before the first unlock; "ready" waits for it.
+        val start = ReadyStart(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())
         // Which Folark install this System UI runs the module code of (kept until it restarts):
         // Folark compares it with its own to tell an outdated module (ModulePrefs).
         if (loadedBuild == 0L) {
             loadedBuild = catching { context.packageManager.getPackageInfo(RecentsHook.FOLARK, 0).lastUpdateTime }.getOrDefault(0L)
         }
-        reportBuild(context, 0)
+        ToFolark.whenUnlocked(context) { waited ->
+            reportReady(context, c, start, 0, late = waited)
+            reportBuild(context, 0)
+        }
         mainExecutor(c)?.execute { attachListener(context, c) }
     }
 
+    /** When this System UI started ([SplitThree.EXTRA_STARTED_AT], [SplitThree.EXTRA_SINCE_BOOT]). */
+    private class ReadyStart(val wallMs: Long, val sinceBootMs: Long)
+
     /**
-     * Tells Folark [loadedBuild]. Right after a boot Folark can't be reached yet (the phone is still
-     * locked and its storage closed), so this tries again every [BUILD_RETRY_MS] until it lands.
+     * Tells Folark that System UI started at [start], so it resets what it knows of the split and
+     * checks whether a request of its own brought System UI down. Tries again every
+     * [REPORT_RETRY_MS] until Folark says it heard. A "ready" that lands [late] (after waiting for
+     * the first unlock, or on a later try) came after the listener's state, which Folark dropped
+     * on "ready" or never got: WM Shell sends that state again then.
+     */
+    private fun reportReady(context: Context, c: Any, start: ReadyStart, tries: Int, late: Boolean) {
+        ToFolark.outbox.schedule({
+            val heard = catching {
+                val extras = android.os.Bundle().apply {
+                    putLong(SplitThree.EXTRA_STARTED_AT, start.wallMs)
+                    putLong(SplitThree.EXTRA_SINCE_BOOT, start.sinceBootMs)
+                }
+                ToFolark.call(context, SplitThree.METHOD_READY, null, extras)?.getBoolean(SplitThree.EXTRA_OK) == true
+            }.getOrDefault(false)
+            when {
+                heard && (late || tries > 0) -> mainExecutor(c)?.execute { attachListener(context, c) }
+                !heard && tries < REPORT_MAX_TRIES -> reportReady(context, c, start, tries + 1, late)
+            }
+        }, if (tries == 0) 0L else REPORT_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * Tells Folark [loadedBuild]. Called once the phone is unlocked (Folark can't be reached
+     * before); tries again every [REPORT_RETRY_MS] until it lands (Folark may still be starting).
      */
     private fun reportBuild(context: Context, tries: Int) {
         ToFolark.outbox.schedule({
             val ok = catching {
                 val extras = android.os.Bundle().apply { putLong(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD, loadedBuild) }
-                context.contentResolver.call(Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), org.arkikeskus.launcher.data.ModulePrefs.METHOD_BUILD, null, extras)
+                ToFolark.call(context, org.arkikeskus.launcher.data.ModulePrefs.METHOD_BUILD, null, extras)
                     ?.getBoolean(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD) == true
             }.getOrDefault(false)
-            if (!ok && tries < BUILD_MAX_TRIES) reportBuild(context, tries + 1)
-        }, if (tries == 0) 0L else BUILD_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!ok && tries < REPORT_MAX_TRIES) reportBuild(context, tries + 1)
+        }, if (tries == 0) 0L else REPORT_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -605,6 +647,9 @@ internal object SplitThreeHook {
 
 }
 
-/** How often System UI tries again to tell Folark its module build (see reportBuild): 10 minutes in all. */
-private const val BUILD_RETRY_MS = 5_000L
-private const val BUILD_MAX_TRIES = 120
+/**
+ * How often System UI tries again to tell Folark "ready" and its module build, once the phone is
+ * unlocked (reportReady, reportBuild): 2 minutes in all, for a Folark that is still starting.
+ */
+private const val REPORT_RETRY_MS = 5_000L
+private const val REPORT_MAX_TRIES = 24
