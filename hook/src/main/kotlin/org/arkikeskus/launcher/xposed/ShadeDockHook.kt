@@ -8,9 +8,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +43,7 @@ internal object ShadeDockHook {
     private const val RETRY_MS = 250L
     private const val MAX_TRIES = 10
     private val BAR_COLOR = 0xF0202426.toInt()
+    private const val HANDOVER_CONTAINER = "shade_container"
 
     private var log: (String) -> Unit = {}
     private var compose: ComposeBits? = null
@@ -63,8 +61,11 @@ internal object ShadeDockHook {
     private var barView: WeakReference<BarView>? = null
     private var appContext: Context? = null
 
-    private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val worker by lazy { Handler(HandlerThread("folark-shade-dock").apply { start() }.looper) }
+    /** The shade's container the bar sits behind (what a new copy of the module needs after a hot reload). */
+    private var container: WeakReference<View>? = null
+
+    private val main by lazy { Generation.mainHandler() }
+    private val worker by lazy { Generation.thread("folark-shade-dock") }
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
@@ -114,6 +115,26 @@ internal object ShadeDockHook {
             })
         }
         log("shade beside dock: hooked ${probe.finish().hooked} method(s)")
+        takeOver()
+    }
+
+    /**
+     * Across a hot reload ([Generation]). The old copy puts the buttons back where Android has them,
+     * takes its bar out, and asks Folark to put its dock back if it had moved it; it hands the
+     * shade's container to the new copy, which puts its own bar there (the container is inflated
+     * only once). The buttons take this copy's move from the next time System UI composes them.
+     */
+    private fun takeOver() {
+        Generation.hand(HANDOVER_CONTAINER) { container?.get() }
+        Generation.onStop {
+            plan = null
+            compose?.bump()
+            barView?.get()?.let { bar -> bar.post { catching { (bar.parent as? ViewGroup)?.removeView(bar) } } }
+            // Directly: this copy's worker thread is ending.
+            val context = appContext
+            if (askedOpen && context != null) tellFolark(context, false, 0, 0)
+        }
+        (Generation.take(HANDOVER_CONTAINER) as? View)?.let { v -> v.post { catching { attachBar(v) } } }
     }
 
     private fun after(block: (HookCall) -> Unit) = object : HookCallback() {
@@ -185,17 +206,7 @@ internal object ShadeDockHook {
     private fun ask(open: Boolean, footerWidth: Int, gap: Int, failed: (() -> Unit)? = null, then: ((IntArray) -> Unit)? = null) {
         val context = appContext ?: return
         worker.post {
-            val answer = catching {
-                context.contentResolver.call(
-                    Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), ShadeDock.METHOD, null,
-                    Bundle().apply {
-                        putBoolean(ShadeDock.EXTRA_OPEN, open)
-                        putInt(ShadeDock.EXTRA_FOOTER_WIDTH, footerWidth)
-                        putInt(ShadeDock.EXTRA_GAP, gap)
-                    },
-                )
-            }.getOrNull()
-            val dock = answer?.getIntArray(ShadeDock.EXTRA_DOCK)
+            val dock = tellFolark(context, open, footerWidth, gap)
             if (dock == null) {
                 if (failed != null) main.post { catching { failed() } }
                 return@post
@@ -203,6 +214,18 @@ internal object ShadeDockHook {
             if (then != null) main.post { catching { then(dock) } }
         }
     }
+
+    /** Tells Folark the shade [open]s or closes and asks where its dock is (blocking; null when Folark didn't answer). */
+    private fun tellFolark(context: Context, open: Boolean, footerWidth: Int, gap: Int): IntArray? = catching {
+        context.contentResolver.call(
+            Uri.parse("content://${RecentsHook.STATE_AUTHORITY}"), ShadeDock.METHOD, null,
+            Bundle().apply {
+                putBoolean(ShadeDock.EXTRA_OPEN, open)
+                putInt(ShadeDock.EXTRA_FOOTER_WIDTH, footerWidth)
+                putInt(ShadeDock.EXTRA_GAP, gap)
+            },
+        )
+    }.getOrNull()?.getIntArray(ShadeDock.EXTRA_DOCK)
 
     private fun setPlan(next: Plan?) {
         plan = next
@@ -248,6 +271,7 @@ internal object ShadeDockHook {
 
     private fun attachBar(container: View) {
         val parent = container.parent as? ViewGroup ?: return
+        this.container = WeakReference(container)
         if (barView?.get()?.parent === parent) return
         val bar = BarView(container.context).apply { alpha = if (plan != null) 1f else 0f }
         parent.addView(bar, parent.indexOfChild(container).coerceAtLeast(0), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

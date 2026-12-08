@@ -100,6 +100,7 @@ internal object SplitThreeHook {
     private val stepOut = ThreadLocal.withInitial { false }
 
     private const val LISTENER = "com.android.wm.shell.splitscreen.SplitScreen\$SplitScreenListener"
+    private const val HANDOVER_CONTROLLER = "split_controller"
 
     @Volatile private var controller: Any? = null
     @Volatile private var listening = false
@@ -133,6 +134,31 @@ internal object SplitThreeHook {
         hookThreeEven(probe)
         guardSideStagePosition(probe)
         probe.finish()
+        // Across a hot reload ([Generation]): the old copy stops listening and hands over the
+        // controller it caught at System UI's start (onInit doesn't run again); this copy listens
+        // with its own receiver and split listener from here on.
+        Generation.hand(HANDOVER_CONTROLLER) { controller }
+        Generation.onStop { stopListening() }
+        Generation.take(HANDOVER_CONTROLLER)?.takeIf { cls.isInstance(it) }?.let { keep(it) }
+    }
+
+    /**
+     * The old copy's end ([Generation.retire]): its receiver goes, and its split listener leaves
+     * WM Shell's list (on WM Shell's thread, where that list is used).
+     */
+    private fun stopListening() {
+        if (!listening) return
+        listening = false
+        appContext?.let { context -> catching { context.unregisterReceiver(receiver) } }
+        val c = controller ?: return
+        val listener = splitListener ?: return
+        mainExecutor(c)?.execute {
+            catching {
+                val stage = field(c, "mStageCoordinator") ?: return@catching
+                @Suppress("UNCHECKED_CAST")
+                (field(stage, "mListeners") as? MutableList<Any>)?.removeAll { it === listener }
+            }
+        }
     }
 
     /**

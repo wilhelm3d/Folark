@@ -4,9 +4,6 @@ import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.view.View
 import java.util.Collections
 import java.util.WeakHashMap
@@ -36,6 +33,10 @@ internal object StatusBarPaddingHook {
     val CHANGED_URI: Uri = Uri.parse("content://${RecentsHook.STATE_AUTHORITY}/statusbar")
 
     private const val INNER_MIN_DP = 600
+    /** A bar's entry in [bars]: Android's left and right padding, cover or not, ours left and right. */
+    private const val BASE_SIZE = 5
+    private const val HANDOVER_BARS = "statusbar_bars"
+    private const val HANDOVER_SHADE = "statusbar_shade"
 
     @Volatile private var on = false
     @Volatile private var innerDp = 0
@@ -50,8 +51,8 @@ internal object StatusBarPaddingHook {
 
     /** Each status bar view and the side padding Android last gave it (before ours). */
     private val bars = Collections.synchronizedMap(WeakHashMap<View, IntArray>())
-    private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val worker by lazy { Handler(HandlerThread("folark-statusbar").apply { start() }.looper) }
+    private val main by lazy { Generation.mainHandler() }
+    private val worker by lazy { Generation.thread("folark-statusbar") }
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         this.log = log
@@ -74,6 +75,25 @@ internal object StatusBarPaddingHook {
         }
         installShade(probe)
         log("status bar margins: hooked ${probe.finish().hooked} method(s)")
+        takeOver()
+    }
+
+    /**
+     * Hands the status bars (with the padding Android gave them, before ours) and the shade's
+     * controller to the next copy of the module ([Generation]); and takes them from the previous
+     * one after a hot reload. Without that, the next copy would take the padding it finds, ours
+     * already, for Android's own, and widen it twice.
+     */
+    private fun takeOver() {
+        Generation.hand(HANDOVER_BARS) { synchronized(bars) { HashMap(bars) } }
+        Generation.hand(HANDOVER_SHADE) { shadeController?.get() }
+        (Generation.take(HANDOVER_SHADE))?.let { shadeController = java.lang.ref.WeakReference(it) }
+        val handed = Generation.take(HANDOVER_BARS) as? Map<*, *> ?: return
+        for ((view, base) in handed) {
+            if (view is View && base is IntArray && base.size == BASE_SIZE) bars[view] = base
+        }
+        // Folark's amounts and its change notice again, for this copy.
+        synchronized(bars) { bars.keys.firstOrNull() }?.let { ask(it.context) }
     }
 
     private fun after(block: (View) -> Unit) = object : HookCallback() {
@@ -119,7 +139,7 @@ internal object StatusBarPaddingHook {
         worker.post {
             fetch(app)
             catching {
-                app.contentResolver.registerContentObserver(CHANGED_URI, false, object : ContentObserver(worker) {
+                Generation.observe(app, CHANGED_URI, object : ContentObserver(worker) {
                     override fun onChange(selfChange: Boolean) = fetch(app)
                 })
             }.onFailure { log("status bar margins: can't watch Folark ($it)") }

@@ -34,6 +34,12 @@ internal object ToFolark {
         outbox.shutdown()
         outbox = Executors.newSingleThreadScheduledExecutor()
     }
+
+    init {
+        // A hot reload: the old copy's outbox ends, with whatever it still had to retry (the
+        // self-test and build reports); the new copy sends its own.
+        Generation.onStop { outbox.shutdownNow() }
+    }
     /** Split events waiting to go to Folark together (E4: a three-app start fires about six). */
     private val pendingEvents = ArrayList<Bundle>()
     private var flushQueued = false

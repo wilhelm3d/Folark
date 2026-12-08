@@ -4,8 +4,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.system.HookFeature
@@ -30,7 +28,7 @@ internal object UnlockHook {
     @Volatile private var installed = false
 
     // Created on first use (inside a hook), never in a constructor: see RecentsHook.main.
-    private val worker by lazy { Handler(HandlerThread("folark-unlock").apply { start() }.looper) }
+    private val worker by lazy { Generation.thread("folark-unlock") }
 
     fun install(loader: ClassLoader, log: (String) -> Unit) {
         if (installed) return

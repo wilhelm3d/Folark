@@ -57,6 +57,9 @@ internal class ModernHooker(
     private val failed: (String, Throwable) -> Unit,
 ) : XposedInterface.Hooker {
     override fun intercept(chain: XposedInterface.Chain): Any? {
+        // Replaced by a newer copy (hot reload): what this copy started has stopped, so its hooks
+        // only let the call through until Vector takes them out.
+        if (Generation.retired) return chain.proceed()
         val call = ModernCalls.enter(chain, argCount)
         try {
             try {

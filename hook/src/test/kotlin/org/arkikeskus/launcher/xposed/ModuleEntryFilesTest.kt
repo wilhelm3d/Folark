@@ -28,6 +28,8 @@ class ModuleEntryFilesTest {
         assertThat(props.getProperty("targetApiVersion")?.trim()).isEqualTo("102")
         assertThat(props.getProperty("minApiVersion")?.trim()).isEqualTo("102")
         assertThat(props.getProperty("staticScope")?.trim()).isEqualTo("false")
+        // A Folark update replaces the module in System UI and the launcher without a restart.
+        assertThat(props.getProperty("autoHotReload")?.trim()).isEqualTo("true")
     }
 
     @Test

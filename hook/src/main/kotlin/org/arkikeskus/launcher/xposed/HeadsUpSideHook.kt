@@ -28,6 +28,7 @@ internal object HeadsUpSideHook {
     /** Gone pop-ups slide out for a moment; the list stays put until then. */
     private const val SETTLE_MS = 700L
     private const val BACK_MS = 160L
+    private const val HANDOVER_LIST = "headsup_list"
 
     private var log: (String) -> Unit = {}
     private var list: WeakReference<View>? = null
@@ -64,6 +65,18 @@ internal object HeadsUpSideHook {
             }, optional = true)
         }
         log("pop-ups on the other side: hooked ${probe.finish().hooked} method(s)")
+        takeOver()
+    }
+
+    /**
+     * Across a hot reload ([Generation]): the old copy puts the list back where it was (only if it
+     * is still where that copy moved it) and hands the list to the new copy, which would otherwise
+     * only find it the next time the shade moves.
+     */
+    private fun takeOver() {
+        Generation.hand(HANDOVER_LIST) { list?.get() }
+        Generation.onStop { list?.get()?.let { v -> v.post { catching { reset(animated = false) } } } }
+        (Generation.take(HANDOVER_LIST) as? View)?.let { keep(it) }
     }
 
     private fun after(block: (HookCall) -> Unit) = object : HookCallback() {

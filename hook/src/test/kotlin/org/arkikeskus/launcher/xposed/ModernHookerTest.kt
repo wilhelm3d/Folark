@@ -104,6 +104,27 @@ class ModernHookerTest {
     }
 
     @Test
+    fun `a retired copy passes the call straight through`() {
+        Generation.resetForTests()
+        try {
+            Generation.retire()
+            var called = false
+            val chain = FakeChain(arrayOf("a")) { "original" }
+            val result = hooker(object : HookCallback() {
+                override fun before(param: HookCall) {
+                    called = true
+                    param.result = "replaced"
+                }
+            }).intercept(chain)
+            assertThat(result).isEqualTo("original")
+            assertThat(chain.proceeded).isEqualTo(1)
+            assertThat(called).isFalse()
+        } finally {
+            Generation.resetForTests()
+        }
+    }
+
+    @Test
     fun `reading this of a static call throws`() {
         var error: Throwable? = null
         hooker(object : HookCallback() {

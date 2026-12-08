@@ -5,8 +5,6 @@ import android.database.ContentObserver
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.system.HookFeature
 
@@ -80,7 +78,7 @@ internal object DividerStopsHook {
     private fun motoMoving(): Boolean = android.os.SystemClock.uptimeMillis() < motoUntil
     @Volatile private var asked = false
     private var log: (String) -> Unit = {}
-    private val worker by lazy { Handler(HandlerThread("folark-divider-stops").apply { start() }.looper) }
+    private val worker by lazy { Generation.thread("folark-divider-stops") }
 
     /** Motorola's two- and three-app split layouts, by name, for the hooks both share. */
     private val LAYOUTS = listOf(SystemUiClass.SPLIT_LAYOUT_TWO.names.first(), SystemUiClass.SPLIT_LAYOUT_THREE.names.first())
@@ -773,7 +771,7 @@ internal object DividerStopsHook {
         worker.post {
             fetch(app)
             catching {
-                app.contentResolver.registerContentObserver(CHANGED_URI, false, object : ContentObserver(worker) {
+                Generation.observe(app, CHANGED_URI, object : ContentObserver(worker) {
                     override fun onChange(selfChange: Boolean) = fetch(app)
                 })
             }.onFailure { log("divider stops: can't watch Folark ($it)") }

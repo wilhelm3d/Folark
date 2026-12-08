@@ -6,9 +6,6 @@ import android.content.Intent
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.os.SystemClock
 import org.arkikeskus.launcher.model.catching
 import org.arkikeskus.launcher.xposed.RecentsHook.Companion.FOLARK
@@ -38,8 +35,15 @@ import org.arkikeskus.launcher.xposed.RecentsHook.Companion.SYSTEMUI
  */
 internal object FolarkHooks {
 
-    /** Packages already hooked in this process: API 102 reports a package again for each split APK. */
-    private val hooked = HashSet<String>()
+    /**
+     * Packages hooked in this process, with their class loader: API 102 reports a package again for
+     * each split APK, and a hot reload hooks the same ones again with new code ([resume]).
+     */
+    private val hooked = HashMap<String, ClassLoader>()
+
+    init {
+        Generation.hand(HANDOVER_PACKAGES) { synchronized(hooked) { HashMap(hooked) } }
+    }
 
     /**
      * One package loaded in this process: [packageName] in process [processName] ([isFirst]: the
@@ -60,24 +64,55 @@ internal object FolarkHooks {
             if (appClass != null && Hooks.findClass(appClass, loader) == null) {
                 return log("System UI loaded again without its classes; nothing to hook there")
             }
-            if (!firstTime(SYSTEMUI)) return
-            UnlockHook.install(loader, ::log)
-            SplitThreeHook.install(loader, ::log)
-            StatusBarPaddingHook.install(loader, ::log)
-            DividerStopsHook.install(loader, ::log)
-            HeadsUpSideHook.install(loader, ::log)
-            ShadeDockHook.install(loader, ::log)
-            // Last: every feature above has reported what it found; Folark shows it in System access.
-            HookSelfTest.send(::log)
+            if (!firstTime(SYSTEMUI, loader)) return
+            installSystemUi(loader)
             return
         }
         hookLauncher(packageName, loader)
     }
 
-    /** True the first time [packageName] is hooked in this process, false after. */
-    private fun firstTime(packageName: String): Boolean = synchronized(hooked) { hooked.add(packageName) }
+    /**
+     * After a hot reload ([FolarkModule.onHotReloaded]): hooks every package the previous copy had
+     * hooked in this process ([processName]) again, with this copy's code. Returns how many.
+     */
+    fun resume(processName: String?): Int {
+        val packages = Generation.take(HANDOVER_PACKAGES) as? Map<*, *> ?: return 0
+        var again = 0
+        for ((name, loader) in packages) {
+            if (name !is String || loader !is ClassLoader) continue
+            if (name == SYSTEMUI) {
+                if (processName == SYSTEMUI && firstTime(SYSTEMUI, loader)) {
+                    installSystemUi(loader)
+                    again++
+                }
+            } else if (hookLauncher(name, loader)) {
+                again++
+            }
+        }
+        return again
+    }
 
-    private fun hookLauncher(packageName: String, loader: ClassLoader) {
+    /** Every System UI feature, then the self-test report. */
+    private fun installSystemUi(loader: ClassLoader) {
+        UnlockHook.install(loader, ::log)
+        SplitThreeHook.install(loader, ::log)
+        StatusBarPaddingHook.install(loader, ::log)
+        DividerStopsHook.install(loader, ::log)
+        HeadsUpSideHook.install(loader, ::log)
+        ShadeDockHook.install(loader, ::log)
+        // Last: every feature above has reported what it found; Folark shows it in System access.
+        HookSelfTest.send(::log)
+    }
+
+    /** True the first time [packageName] is hooked in this process (keeping its [loader]), false after. */
+    private fun firstTime(packageName: String, loader: ClassLoader): Boolean = synchronized(hooked) {
+        if (hooked.containsKey(packageName)) return false
+        hooked[packageName] = loader
+        true
+    }
+
+    /** The Recents hand-over in a system launcher; false when [packageName] isn't one or is hooked already. */
+    private fun hookLauncher(packageName: String, loader: ClassLoader): Boolean {
         val helper = Hooks.findClass("com.android.quickstep.OverviewCommandHelper", loader)
         if (helper == null) {
             // Only worth a line for something that looks like a launcher (the scope also holds
@@ -85,9 +120,9 @@ internal object FolarkHooks {
             if (packageName.contains("launcher", ignoreCase = true)) {
                 log("no OverviewCommandHelper in $packageName; not a Quickstep launcher")
             }
-            return
+            return false
         }
-        if (!firstTime(packageName)) return
+        if (!firstTime(packageName, loader)) return false
         log("hooking Recents in $packageName")
         // The main Recents command is always hooked here (we returned above if its class was gone).
         compat = RecentsHook.HOOK_MAIN
@@ -169,6 +204,7 @@ internal object FolarkHooks {
         // without having to open Recents first), now that [compat] is known. Retries until the
         // launcher's context exists.
         pingWhenReady(0)
+        return true
     }
 
     /**
@@ -189,7 +225,8 @@ internal object FolarkHooks {
     // Lazy, not built when this object is: the entry classes are created very early during the
     // framework's bootstrap, before the main looper is ready, and a Handler made there throws.
     // First touch happens inside a hook or [pingWhenReady], by which point the looper is up.
-    private val main by lazy { Handler(Looper.getMainLooper()) }
+    // Its posts (a pending Recents, ping retries) are dropped when this copy retires.
+    private val main by lazy { Generation.mainHandler() }
 
     @Volatile private var cachedAt = 0L
     @Volatile private var cached = false
@@ -213,7 +250,7 @@ internal object FolarkHooks {
      * background when Folark says a switch changed (a ContentObserver), and otherwise when it is
      * older than [CACHE_MS] — then the next press already sees the new answer.
      */
-    private val worker by lazy { Handler(HandlerThread("folark-state").apply { start() }.looper) }
+    private val worker by lazy { Generation.thread("folark-state") }
 
     /** Asks Folark for its two switches (blocking; on [worker] only). */
     private fun fetch(context: Context) {
@@ -252,8 +289,8 @@ internal object FolarkHooks {
     private fun observe(context: Context) {
         if (observing) return
         observing = catching {
-            context.contentResolver.registerContentObserver(
-                Uri.parse("content://$STATE_AUTHORITY/state"), false,
+            Generation.observe(
+                context, Uri.parse("content://$STATE_AUTHORITY/state"),
                 object : ContentObserver(worker) {
                     override fun onChange(selfChange: Boolean) = fetch(context)
                 },
@@ -345,6 +382,8 @@ internal object FolarkHooks {
     private const val KIND_SHOW = "SHOW"
     private const val KIND_TOGGLE = "TOGGLE"
     private const val KIND_KEYBOARD = "KEYBOARD_INPUT"
+    /** The hooked packages and their class loaders, handed to the next copy ([resume]). */
+    private const val HANDOVER_PACKAGES = "hooked_packages"
     private const val PING_RETRY_MS = 1_500L
     private const val PING_MAX_TRIES = 12
 }
