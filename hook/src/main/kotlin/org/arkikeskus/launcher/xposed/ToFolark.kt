@@ -1,11 +1,15 @@
 package org.arkikeskus.launcher.xposed
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
 import android.os.SystemClock
+import android.os.UserManager
 import org.arkikeskus.launcher.data.SplitEvents
 import org.arkikeskus.launcher.data.SplitThree
 import java.util.concurrent.Executors
@@ -52,6 +56,7 @@ internal object ToFolark {
         Generation.onStop {
             outbox.shutdownNow()
             unlink()
+            stopWaitingForUnlock()
         }
     }
 
@@ -111,16 +116,80 @@ internal object ToFolark {
     }
 
     /** Forgets [binder] if it is the current link (Folark died; the next call links again). */
-    private fun drop(binder: IBinder) = synchronized(linkLock) {
-        if (folark !== binder) return
-        folarkDeath?.let { d -> catching { binder.unlinkToDeath(d, 0) } }
-        folark = null
-        folarkDeath = null
+    private fun drop(binder: IBinder) {
+        synchronized(linkLock) {
+            if (folark !== binder) return
+            folarkDeath?.let { d -> catching { binder.unlinkToDeath(d, 0) } }
+            folark = null
+            folarkDeath = null
+        }
     }
 
     private fun unlink() {
         folark?.let { drop(it) }
     }
+
+    // ------------------------------------------------------------------ after the first unlock
+
+    /** Reports waiting for the phone's first unlock ([whenUnlocked]), and the receiver that waits. */
+    private val unlockWaiters = ArrayList<(waited: Boolean) -> Unit>()
+    private var unlockReceiver: BroadcastReceiver? = null
+    private var unlockContext: Context? = null
+
+    /**
+     * Runs [action] now if this user's storage is open, else once it opens (the first unlock after
+     * a boot). Folark's data is locked until then, so it can't start and every call to it fails:
+     * a report sent before that is lost, and trying every few seconds while the phone lies locked
+     * only wakes System UI for nothing. [action] learns whether it waited (what was sent before
+     * then got lost); it runs on the main thread when it waited, so it should only hand work to
+     * [outbox].
+     */
+    fun whenUnlocked(context: Context, action: (waited: Boolean) -> Unit) {
+        if (unlocked(context)) return action(false)
+        val listening = synchronized(unlockWaiters) {
+            unlockWaiters += action
+            if (unlockReceiver == null) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(c: Context, intent: Intent) = onUnlocked()
+                }
+                // A system broadcast: not exported still lets the system deliver it.
+                val registered = catching {
+                    context.registerReceiver(receiver, IntentFilter(Intent.ACTION_USER_UNLOCKED), Context.RECEIVER_NOT_EXPORTED)
+                }.isSuccess
+                if (registered) {
+                    unlockReceiver = receiver
+                    unlockContext = context
+                }
+            }
+            unlockReceiver != null
+        }
+        // Unlocked between the check and the registration (or no receiver): don't wait for nothing.
+        if (!listening || unlocked(context)) onUnlocked()
+    }
+
+    /** The storage is open: runs what waited, once, and stops listening. */
+    private fun onUnlocked() {
+        val actions = synchronized(unlockWaiters) {
+            stopWaitingForUnlock()
+            ArrayList(unlockWaiters).also { unlockWaiters.clear() }
+        }
+        actions.forEach { catching { it(true) } }
+    }
+
+    /** Unregisters the unlock receiver (also on a hot reload: the new copy waits for itself). */
+    private fun stopWaitingForUnlock() {
+        synchronized(unlockWaiters) {
+            val receiver = unlockReceiver ?: return
+            unlockContext?.let { c -> catching { c.unregisterReceiver(receiver) } }
+            unlockReceiver = null
+            unlockContext = null
+        }
+    }
+
+    /** This user's credential-protected storage is open (true when that can't be told). */
+    private fun unlocked(context: Context): Boolean =
+        catching { context.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true }.getOrDefault(true)
+
     /** Split events waiting to go to Folark together (E4: a three-app start fires about six). */
     private val pendingEvents = ArrayList<Bundle>()
     private var flushQueued = false

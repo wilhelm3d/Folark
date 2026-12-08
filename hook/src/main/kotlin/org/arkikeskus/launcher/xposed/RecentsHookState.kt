@@ -157,16 +157,25 @@ class RecentsHookState : ContentProvider() {
         return Bundle().apply { putBoolean(IslandHost.EXTRA_LINKED, linked) }
     }
 
-    /** System UI only: split requests and reports (the module's [SplitThreeHook] there). */
+    /**
+     * System UI only: split requests and reports (the module's [SplitThreeHook] there). "Ready" is
+     * answered: the module tries it again until Folark has heard it (after a boot Folark can't be
+     * reached before the first unlock).
+     */
     private fun onSplit(caller: Caller, method: String, arg: String?, extras: Bundle?): Bundle? {
         if (!caller.isSystemUi) return null
         val context = context ?: return null
         when (method) {
-            SplitThree.METHOD_READY -> if (SplitThree.onReady(context)) {
-                // System UI restarted right after a split request: the crash guard paused them.
-                Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(context, org.arkikeskus.launcher.hook.R.string.split_native_paused, Toast.LENGTH_LONG).show()
+            SplitThree.METHOD_READY -> {
+                val startedAt = extras?.getLong(SplitThree.EXTRA_STARTED_AT)?.takeIf { it > 0L }
+                val sinceBoot = extras?.getLong(SplitThree.EXTRA_SINCE_BOOT, -1L)?.takeIf { it >= 0L }
+                if (SplitThree.onReady(context, startedAt, sinceBoot)) {
+                    // System UI restarted right after a split request: the crash guard paused them.
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(context, org.arkikeskus.launcher.hook.R.string.split_native_paused, Toast.LENGTH_LONG).show()
+                    }
                 }
+                return Bundle().apply { putBoolean(SplitThree.EXTRA_OK, true) }
             }
             SplitThree.METHOD_RESULT -> SplitThree.onResult(context, arg, SplitOutcome.from(extras))
             else -> extras?.let { SplitEvents.onEvent(it) }

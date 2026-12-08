@@ -265,24 +265,50 @@ internal object SplitThreeHook {
         }
         log("split hook: ready (SplitScreenController captured)")
         appContext = context
-        // "Ready" first, then the listener's state: Folark resets what it knows on "ready".
-        ToFolark.outbox.execute {
-            catching {
-                ToFolark.call(context, SplitThree.METHOD_READY)
-            }
-        }
+        // "Ready" first, then the listener's state: Folark resets what it knows on "ready". Right
+        // after a boot neither reaches Folark before the first unlock; "ready" waits for it.
+        val start = ReadyStart(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime())
         // Which Folark install this System UI runs the module code of (kept until it restarts):
         // Folark compares it with its own to tell an outdated module (ModulePrefs).
         if (loadedBuild == 0L) {
             loadedBuild = catching { context.packageManager.getPackageInfo(RecentsHook.FOLARK, 0).lastUpdateTime }.getOrDefault(0L)
         }
-        reportBuild(context, 0)
+        ToFolark.whenUnlocked(context) { waited ->
+            reportReady(context, c, start, 0, late = waited)
+            reportBuild(context, 0)
+        }
         mainExecutor(c)?.execute { attachListener(context, c) }
     }
 
+    /** When this System UI started ([SplitThree.EXTRA_STARTED_AT], [SplitThree.EXTRA_SINCE_BOOT]). */
+    private class ReadyStart(val wallMs: Long, val sinceBootMs: Long)
+
     /**
-     * Tells Folark [loadedBuild]. Right after a boot Folark can't be reached yet (the phone is still
-     * locked and its storage closed), so this tries again every [BUILD_RETRY_MS] until it lands.
+     * Tells Folark that System UI started at [start], so it resets what it knows of the split and
+     * checks whether a request of its own brought System UI down. Tries again every
+     * [REPORT_RETRY_MS] until Folark says it heard. A "ready" that lands [late] (after waiting for
+     * the first unlock, or on a later try) came after the listener's state, which Folark dropped
+     * on "ready" or never got: WM Shell sends that state again then.
+     */
+    private fun reportReady(context: Context, c: Any, start: ReadyStart, tries: Int, late: Boolean) {
+        ToFolark.outbox.schedule({
+            val heard = catching {
+                val extras = android.os.Bundle().apply {
+                    putLong(SplitThree.EXTRA_STARTED_AT, start.wallMs)
+                    putLong(SplitThree.EXTRA_SINCE_BOOT, start.sinceBootMs)
+                }
+                ToFolark.call(context, SplitThree.METHOD_READY, null, extras)?.getBoolean(SplitThree.EXTRA_OK) == true
+            }.getOrDefault(false)
+            when {
+                heard && (late || tries > 0) -> mainExecutor(c)?.execute { attachListener(context, c) }
+                !heard && tries < REPORT_MAX_TRIES -> reportReady(context, c, start, tries + 1, late)
+            }
+        }, if (tries == 0) 0L else REPORT_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /**
+     * Tells Folark [loadedBuild]. Called once the phone is unlocked (Folark can't be reached
+     * before); tries again every [REPORT_RETRY_MS] until it lands (Folark may still be starting).
      */
     private fun reportBuild(context: Context, tries: Int) {
         ToFolark.outbox.schedule({
@@ -291,8 +317,8 @@ internal object SplitThreeHook {
                 ToFolark.call(context, org.arkikeskus.launcher.data.ModulePrefs.METHOD_BUILD, null, extras)
                     ?.getBoolean(org.arkikeskus.launcher.data.ModulePrefs.EXTRA_BUILD) == true
             }.getOrDefault(false)
-            if (!ok && tries < BUILD_MAX_TRIES) reportBuild(context, tries + 1)
-        }, if (tries == 0) 0L else BUILD_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!ok && tries < REPORT_MAX_TRIES) reportBuild(context, tries + 1)
+        }, if (tries == 0) 0L else REPORT_RETRY_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -621,6 +647,9 @@ internal object SplitThreeHook {
 
 }
 
-/** How often System UI tries again to tell Folark its module build (see reportBuild): 10 minutes in all. */
-private const val BUILD_RETRY_MS = 5_000L
-private const val BUILD_MAX_TRIES = 120
+/**
+ * How often System UI tries again to tell Folark "ready" and its module build, once the phone is
+ * unlocked (reportReady, reportBuild): 2 minutes in all, for a Folark that is still starting.
+ */
+private const val REPORT_RETRY_MS = 5_000L
+private const val REPORT_MAX_TRIES = 24

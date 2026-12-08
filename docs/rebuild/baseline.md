@@ -76,6 +76,31 @@ Run each command 3 times and write down the middle value.
 | System UI PSS without / with Folark module (MB) | | |
 | Folark wake-ups per hour, screen off | | |
 
+## WP3 readings (8 Dec 2026, Folark 230)
+
+Read-only, about 5 minutes after a reboot, phone folded on the cover screen; System UI with Folark's module, Anfo, XMorphClock and GlassLayer (as in the baseline, but fresh instead of 40 h up, so not comparable one to one):
+
+| Measure | Value |
+|---|---|
+| System UI TOTAL PSS | 476 MB (RSS 678 MB) |
+| Of that, modules' code loaded into memory by Vector (`[anon:dalvik-DEX data]`, all modules) | 88.5 MB in 69 regions |
+| Of that, Folark's module code (the region matching Folark's 6.0 MB `classes.dex`) | 6.2 MB |
+
+Why Folark's share is its whole dex: Vector loads a module's APK code into memory in full, and Folark's module ships inside the app, so System UI holds all of Folark's code (6.0 MB after R8), not only the hooks. A smaller separate module APK would shrink that; not planned yet.
+
+Two System UI processes run: user 0's (the one with the modules) and the Vault profile's (user 10, no modules loaded, about 195 MB RSS). `dumpsys meminfo com.android.systemui` by name timed out here; use user 0's pid:
+```powershell
+adb shell "ps -A -o PID,USER,NAME | grep 'u0_.* com.android.systemui$'"
+```
+```powershell
+adb shell dumpsys meminfo <PID> | Select-String "TOTAL PSS"
+```
+
+Still for you: the with/without comparison (step 4 above), at the same uptime. And after a Folark update (hot reload), check that the old copy's code goes: after a minute there should again be only one region of about 6.2 MB in this list:
+```powershell
+adb shell "su -c 'grep -A1 dalvik-DEX /proc/<PID>/smaps | grep Size:'"
+```
+
 ## Island spike
 
 Not done yet (WP0, last item). Its result goes here.
