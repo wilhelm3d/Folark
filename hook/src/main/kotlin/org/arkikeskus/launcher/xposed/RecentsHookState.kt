@@ -20,7 +20,9 @@ import org.arkikeskus.launcher.data.SplitEvents
 import org.arkikeskus.launcher.data.SplitOutcome
 import org.arkikeskus.launcher.data.SplitThree
 import org.arkikeskus.launcher.model.ScreenType
+import org.arkikeskus.launcher.system.IslandHost
 import org.arkikeskus.launcher.system.ModuleSelfTest
+import org.arkikeskus.launcher.system.SystemUiIsland
 import org.arkikeskus.launcher.model.catching
 
 /**
@@ -58,6 +60,7 @@ class RecentsHookState : ContentProvider() {
             put(org.arkikeskus.launcher.data.ShadeDock.METHOD) { _, extras -> shadeDock(extras) }
             put(ModulePrefs.METHOD_BUILD) { _, extras -> onModuleBuild(extras) }
             put(ModuleSelfTest.METHOD) { _, extras -> onSelfTest(extras) }
+            put(IslandHost.METHOD_LINK) { _, extras -> onIslandLink(extras) }
         }
     }
 
@@ -108,6 +111,18 @@ class RecentsHookState : ContentProvider() {
         val report = ModuleSelfTest.fromBundle(extras) ?: return null
         report.save(context)
         return Bundle().apply { putBoolean(ModuleSelfTest.EXTRA_STORED, true) }
+    }
+
+    /**
+     * System UI's module offers its island host ([IslandHostHook]). Only System UI may: an app that
+     * slipped Folark a host of its own would get the island's surface (and with it what it shows).
+     */
+    private fun onIslandLink(extras: Bundle?): Bundle? {
+        if (callingPackage != RecentsHook.SYSTEMUI) return null
+        val context = context ?: return null
+        val binder = extras?.getBinder(IslandHost.EXTRA_HOST) ?: return null
+        val linked = SystemUiIsland.link(context, binder, extras.getInt(IslandHost.EXTRA_VERSION))
+        return Bundle().apply { putBoolean(IslandHost.EXTRA_LINKED, linked) }
     }
 
     /** System UI only: split requests and reports (the module's [SplitThreeHook] there). */

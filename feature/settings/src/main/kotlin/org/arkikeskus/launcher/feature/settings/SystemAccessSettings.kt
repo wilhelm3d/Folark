@@ -19,13 +19,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.arkikeskus.launcher.system.Backend
 import org.arkikeskus.launcher.system.BackendState
 import org.arkikeskus.launcher.system.HookFeature
 import org.arkikeskus.launcher.system.SystemAccess
 import org.arkikeskus.launcher.system.SystemBridge
+import org.arkikeskus.launcher.system.ok
 import java.text.DateFormat
 import java.util.Date
 
@@ -81,6 +84,29 @@ internal fun SystemAccessRow() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 2.dp),
     )
+    // The island's place in System UI (WP3): only with the module there, else there is nothing to test.
+    if (now != null && now[Backend.HOOK].state != BackendState.MISSING) {
+        val label = stringResource(R.string.settings_support_access_island_label)
+        ExpressiveRowDivider()
+        ExpressiveActionItem(
+            title = stringResource(R.string.settings_support_access_island_test),
+            description = stringResource(R.string.settings_support_access_island_test_desc),
+            onClick = {
+                scope.launch {
+                    // Folark may have started after System UI: the module offers its host when asked.
+                    val linked = withTimeoutOrNull(ISLAND_LINK_WAIT_MS) {
+                        SystemBridge.islandHostLinked(context.applicationContext).first { it }
+                    } ?: false
+                    val shown = linked && showTestIsland(context, label).ok
+                    Toast.makeText(
+                        context,
+                        if (shown) R.string.settings_support_access_island_shown else R.string.settings_support_access_island_unavailable,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+        )
+    }
     // Fix only what Folark can fix itself: the grants (root gives them; without root, the adb line).
     val missingGrants = now != null && (now[Backend.DUMP].state != BackendState.READY || now[Backend.ACCESSIBILITY].state == BackendState.MISSING)
     if (missingGrants) {
@@ -133,3 +159,6 @@ private fun featureName(feature: HookFeature): Int = when (feature) {
     HookFeature.HEADS_UP_SIDE -> R.string.settings_support_access_feature_heads_up
     HookFeature.SHADE_DOCK -> R.string.settings_support_access_feature_shade_dock
 }
+
+/** How long the island test waits for the module in System UI to offer its host after Folark asks. */
+private const val ISLAND_LINK_WAIT_MS = 2_000L

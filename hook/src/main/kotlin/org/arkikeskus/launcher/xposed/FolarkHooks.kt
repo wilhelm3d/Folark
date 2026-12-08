@@ -100,6 +100,8 @@ internal object FolarkHooks {
         DividerStopsHook.install(loader, ::log)
         HeadsUpSideHook.install(loader, ::log)
         ShadeDockHook.install(loader, ::log)
+        // Hooks nothing: offers Folark a place for the island in System UI's own window stack.
+        IslandHostHook.install(::log)
         // Last: every feature above has reported what it found; Folark shows it in System access.
         HookSelfTest.send(::log)
     }

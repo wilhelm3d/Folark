@@ -4,12 +4,15 @@ import android.accessibilityservice.AccessibilityService
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.view.View
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.arkikeskus.launcher.data.OpenTask
 import org.arkikeskus.launcher.data.OpenTasks
@@ -225,6 +228,35 @@ object SystemBridge {
     /** Picks which pane the third app goes into. */
     suspend fun selectThird(context: Context, position: Int): SystemResult<Unit> =
         module(context) { SplitThree.selectThird(context, position) }
+
+    // ------------------------------------------------------------------ the island's place in System UI (HOOK)
+
+    /**
+     * Whether the module in System UI has offered its island host ([SystemUiIsland]). Reading it
+     * asks the module once when it hasn't (Folark started after System UI).
+     */
+    fun islandHostLinked(context: Context): StateFlow<Boolean> {
+        SystemUiIsland.ask(context)
+        return SystemUiIsland.linked
+    }
+
+    /**
+     * Shows [content] at [bounds] (display pixels) on [displayId] in System UI's island window,
+     * above the lock screen and the shade. [SystemResult.Unavailable] without the module's host:
+     * the caller then uses its own window (accessibility or app overlay).
+     */
+    fun showIslandInSystemUi(context: Context, displayId: Int, bounds: Rect, content: (Context) -> View): SystemResult<Unit> =
+        if (SystemUiIsland.show(context, displayId, bounds, content)) {
+            SystemResult.Done(Unit, Backend.HOOK)
+        } else {
+            SystemResult.Unavailable("the module in System UI has not offered its island host")
+        }
+
+    /** Moves (or resizes) what [showIslandInSystemUi] put on [displayId]. */
+    fun moveIslandInSystemUi(displayId: Int, bounds: Rect) = SystemUiIsland.move(displayId, bounds)
+
+    /** Takes it away again. */
+    fun hideIslandInSystemUi(displayId: Int) = SystemUiIsland.hide(displayId)
 
     // ------------------------------------------------------------------ tasks and apps (ROOT)
 
